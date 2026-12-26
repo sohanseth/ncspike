@@ -1,4 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import {
   Sparkles,
   ArrowRight,
@@ -44,6 +45,15 @@ export const Route = createFileRoute("/")({
 });
 
 function Landing() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    // The iPhone app opens on the family home (phone-first MVP); this page is for the web.
+    void import("@capacitor/core")
+      .then(({ Capacitor }) => {
+        if (Capacitor.isNativePlatform()) void navigate({ to: "/family", replace: true });
+      })
+      .catch(() => {});
+  }, [navigate]);
   return (
     <div className="min-h-screen text-foreground">
       {/* Nav */}

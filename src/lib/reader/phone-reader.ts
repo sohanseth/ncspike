@@ -88,6 +88,13 @@ interface ReadOpts {
   model?: ModelCall | null;
 }
 
+/** What a parent is shown. Measured on an iPhone on 26 Dec 2026 (17 messages, 24 things to find): Apple's model alone
+ *  found 19 with 4 unwanted; with the rules' extras added, 20 with 11 unwanted. So when the model ran, only its items
+ *  are shown, and the rules are what the phone falls back on when it can't run. */
+export function shownItems(r: { items: Found[]; usedModel: boolean }): Found[] {
+  return r.usedModel ? r.items.filter((i) => i.foundBy === "model") : r.items;
+}
+
 /** A message the parent pasted or typed. */
 export async function readText(text: string, o: ReadOpts): Promise<ReadOne> {
   const r = await findInMessage(text, {
@@ -95,7 +102,7 @@ export async function readText(text: string, o: ReadOpts): Promise<ReadOne> {
     children: o.children || [],
     model: o.model || null,
   });
-  return { text, items: r.items, usedModel: r.usedModel };
+  return { text, items: shownItems(r), usedModel: r.usedModel };
 }
 
 /** A photographed letter: its words first (on the phone), then what they ask. */

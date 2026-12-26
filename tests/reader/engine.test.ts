@@ -209,3 +209,56 @@ test("money is not a time, and a time range stays whole", async () => {
   );
   assert.equal(club.items[0].time, "6 till 7.30pm");
 });
+
+test("a deadline takes its own date, not another day the sentence names", async () => {
+  // Invented messages. 2026-11-24 is a Tuesday.
+  const today = "2026-11-24";
+  const due = async (text: string, model: Raw[] | null = null) => {
+    const r = await findInMessage(text, {
+      today,
+      model: model ? async () => model : null,
+    });
+    return r.items.filter((i) => i.type === "forward").map((i) => i.date);
+  };
+  const choir =
+    "The choir sing at the care home on Wednesday 16th Dec, and we need consent slips back by this Thursday please.";
+  assert.deepEqual(await due(choir), ["2026-11-26"]);
+  // A model that took the outing's day for the deadline is put right from the quote.
+  assert.deepEqual(
+    await due(choir, [
+      {
+        type: "forward",
+        title: "Return consent slip",
+        child: "",
+        when: "Wednesday 16th Dec",
+        time: "",
+        prep: "",
+        quote: choir,
+      },
+    ]),
+    ["2026-11-26"],
+  );
+  assert.deepEqual(
+    await due(
+      "Swimming starts on 11 January. Kit forms must be in no later than Friday 4th December.",
+    ),
+    ["2026-12-04"],
+  );
+  assert.deepEqual(
+    await due("Our Nativity is on 15 December and ticket money is due by tomorrow."),
+    ["2026-11-25"],
+  );
+});
+
+test("the end of a month, or of the week", async () => {
+  assert.equal(parseWhen("before the end of February", "2026-11-24").date, "2027-02-28");
+  assert.equal(parseWhen("by the end of the month", "2026-11-24").date, "2026-11-30");
+  assert.equal(parseWhen("by the end of the week", "2026-11-24").date, "2026-11-27");
+  const r = await findInMessage(
+    "Please book a check-up for Maya at the surgery before the end of February.",
+    { today: "2026-11-24", children: ["Maya"] },
+  );
+  const f = r.items.find((i) => i.type === "forward");
+  assert.ok(f, JSON.stringify(r.items));
+  assert.equal(f.date, "2027-02-28");
+});

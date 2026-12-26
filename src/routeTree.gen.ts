@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DemoRouteImport } from './routes/demo'
+import { Route as FamilyRouteImport } from './routes/family'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LinkRouteImport } from './routes/link'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -65,6 +66,11 @@ const AuthRoute = AuthRouteImport.update({
 const DemoRoute = DemoRouteImport.update({
   id: '/demo',
   path: '/demo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FamilyRoute = FamilyRouteImport.update({
+  id: '/family',
+  path: '/family',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
@@ -272,6 +278,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/demo': typeof DemoRoute
+  '/family': typeof FamilyRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -316,6 +323,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/demo': typeof DemoRoute
+  '/family': typeof FamilyRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -361,6 +369,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/demo': typeof DemoRoute
+  '/family': typeof FamilyRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -407,6 +416,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/demo'
+    | '/family'
     | '/forgot-password'
     | '/link'
     | '/reset-password'
@@ -451,6 +461,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/demo'
+    | '/family'
     | '/forgot-password'
     | '/link'
     | '/reset-password'
@@ -495,6 +506,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/demo'
+    | '/family'
     | '/forgot-password'
     | '/link'
     | '/reset-password'
@@ -540,6 +552,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthRoute: typeof AuthRoute
   DemoRoute: typeof DemoRoute
+  FamilyRoute: typeof FamilyRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LinkRoute: typeof LinkRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -599,6 +612,13 @@ declare module '@tanstack/react-router' {
       path: '/demo'
       fullPath: '/demo'
       preLoaderRoute: typeof DemoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/family': {
+      id: '/family'
+      path: '/family'
+      fullPath: '/family'
+      preLoaderRoute: typeof FamilyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot-password': {
@@ -916,6 +936,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRoute,
   DemoRoute: DemoRoute,
+  FamilyRoute: FamilyRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LinkRoute: LinkRoute,
   ResetPasswordRoute: ResetPasswordRoute,

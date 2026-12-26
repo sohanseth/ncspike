@@ -207,6 +207,32 @@ test("the check scores the rules and the model on the same invented messages, an
   );
   const text = checkSummary(refusing, new Date("2026-11-23T10:00:00Z"));
   assert.match(text, /^Message reader check, 2026-11-23 10:00 UTC\nRules alone: found \d+ of 3/);
-  assert.match(text, /model error photo-letter: guardrailViolation/);
+  assert.match(text, new RegExp(`model error ${CHECK_MESSAGES[0].id}: guardrailViolation`));
   for (const m of CHECK_MESSAGES) assert.ok(!text.includes(m.text.slice(0, 60))); // never a message itself
+});
+
+test("when Apple's model ran, a parent sees only its items; without it, the rules'", async () => {
+  const text =
+    "Bake sale. Friday 20 November after school in the hall. Please send in cakes in a named tub. Gym club is on Thursday 19 November.";
+  const model = async () => [
+    {
+      type: "event",
+      title: "Bake sale",
+      child: "",
+      when: "Friday 20 November",
+      time: "after school",
+      prep: "cakes in a named tub",
+      quote: "Friday 20 November after school in the hall.",
+    },
+  ];
+  const withModel = await readText(text, { today: "2026-11-16", model });
+  assert.equal(withModel.usedModel, true);
+  assert.ok(withModel.items.length >= 1);
+  assert.ok(withModel.items.every((i) => i.foundBy === "model"));
+  const rules = await readText(text, { today: "2026-11-16" });
+  assert.equal(rules.usedModel, false);
+  assert.ok(
+    rules.items.some((i) => /gym/i.test(i.title)),
+    JSON.stringify(rules.items),
+  );
 });

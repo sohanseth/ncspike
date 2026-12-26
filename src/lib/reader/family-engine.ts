@@ -185,6 +185,10 @@ const WD_RE = new RegExp(WD_SRC, "i");
 const DAY_MON = new RegExp(DAY_MON_SRC, "i");
 const MON_DAY = new RegExp(MON_DAY_SRC, "i");
 const RELATIVE = new RegExp(RELATIVE_SRC, "i");
+const END_OF_RE = new RegExp(
+  String.raw`\bend\s+of\s+(?:the\s+)?(week|month|` + MON + String.raw`)\b`,
+  "i",
+);
 const MSG_HEAD =
   /^\[?\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\]?\s*(?:-\s*)?[^:]{1,40}:\s*/;
 const STAMP_SRC = String.raw`^\[?(\d{1,2})/(\d{1,2})/(\d{2,4}),?\s+\d{1,2}:\d{2}`; // a WhatsApp export's line start
@@ -205,6 +209,17 @@ export function addDays(day: string, n: number): string {
   const t = new Date(day + "T00:00:00Z");
   t.setUTCDate(t.getUTCDate() + n);
   return t.toISOString().slice(0, 10);
+}
+
+/** The last day of the month a date is in. */
+function lastDayOf(day: string): string {
+  const y = Number(day.slice(0, 4)),
+    m = Number(day.slice(5, 7));
+  for (const d of [31, 30, 29, 28]) {
+    const x = isoDate(y, m, d);
+    if (x) return x;
+  }
+  return day;
 }
 
 /** 0 = Monday … 6 = Sunday, as on the Mac. */
@@ -291,7 +306,17 @@ export function parseWhen(when: string, ref: string, weekly = false): When {
     }
   }
   if (!found.length) {
-    if (/\b(today|tonight|this evening)\b/.test(low)) found.push(ref);
+    const eo = END_OF_RE.exec(w); // "before the end of January", "by the end of the week"
+    if (eo) {
+      const what = eo[1].toLowerCase();
+      if (what === "week")
+        found.push(addDays(ref, (4 - weekdayOf(ref) + 7) % 7)); // that Friday
+      else if (what === "month") found.push(lastDayOf(ref));
+      else {
+        const first = yearFor(mon(what), 1, ref);
+        if (first) found.push(lastDayOf(first));
+      }
+    } else if (/\b(today|tonight|this evening)\b/.test(low)) found.push(ref);
     else if (/\btomorrow\b/.test(low)) found.push(addDays(ref, 1));
     else if (/\bthis weekend\b/.test(low)) found.push(addDays(ref, (5 - weekdayOf(ref) + 7) % 7));
     else if (/\bnext week\b/.test(low)) found.push(addDays(ref, 7 - weekdayOf(ref)));
@@ -376,6 +401,7 @@ const ONE_OFF =
 
 /** Weekly only if the message says it repeats; "moved to Thursday this week" is a one-off. */
 export function settleType(typ: string, words: string): string {
+  if (typ === "closure" && OPENS.test(words) && !CLOSED.test(words)) return "event"; // "Spring term starts on …"
   if (
     typ === "weekly" &&
     (ONE_OFF.test(words) || DAY_MON.test(words) || MON_DAY.test(words)) &&
@@ -614,6 +640,13 @@ export function checkItems(
     let when = String(r.when || "");
     if (when && !r.rules && !norm(quote).includes(norm(when))) when = ""; // an invented "when": the quote's words instead
     typ = settleType(typ, typ !== "weekly" ? `${when} ${quote}` : when || quote);
+    if (typ === "forward") {
+      // The deadline's own date, not another day the sentence names: "on Tuesday 15th Dec … £14 by this Friday".
+      const dl = deadlineWhen(quote);
+      const dlWhen = dl ? dayOrd(dl, ref) || dl : ""; // "Thurs 26th": the next 26th that is a Thursday
+      const dlDate = dlWhen ? parseWhen(dlWhen, ref).date : null;
+      if (dlDate && parseWhen(when, ref).date !== dlDate) when = dlWhen;
+    }
     if (!when && typ !== "weekly") when = bestClause(quote, title);
     const parsed = parseWhen(when || quote, ref, typ === "weekly");
     if (typ === "weekly" && !parsed.weekdays.length) {
@@ -692,7 +725,7 @@ const CLOSED = new RegExp(
 const OPENS = /\b(re-?opens?|back to school|returns? on|term starts?|starts? back)\b/i;
 const DEADLINE = /\b(by|no later than|deadline|before|due)\b/i;
 const ACTION =
-  /\b(please|return|pay|book|complete|sign|send|rsvp|reply|respond|confirm|bring|order|register|apply|choose|fill in|sign up|request|requested|submit|let (?:me|us|the school) know|must be|should be|needs? to be)\b|£\s?\d/i;
+  /\b(please|return|pay|book|complete|sign|send|rsvp|reply|respond|confirm|bring|order|register|apply|choose|fill in|sign up|request|requested|submit|let (?:me|us|the school) know|must be|should be|needs? to be|(?:is|are) due)\b|£\s?\d/i;
 const DUE_IS = /\b(deadline|due date|closing date)\s+(?:is|will be)\b/i;
 const DAY_NAME = String.raw`(mon|tues|wednes|thurs|fri|satur|sun)day`;
 const WEEKLY_DAYS = new RegExp(
@@ -701,6 +734,50 @@ const WEEKLY_DAYS = new RegExp(
 );
 const BY_WEEKDAY = new RegExp(String.raw`\bby\s+(?:this\s+|next\s+)?${DAY_NAME}\b`, "i");
 const THIS_WEEK_DAY = new RegExp(String.raw`\b${DAY_NAME}\s+this\s+week\b`, "i");
+// A timetable line in a list of clubs: "Monday: Netball 3.15-4.15pm", "Weds - Choir 12.30pm".
+const TIMETABLE_LINE =
+  /^((?:mon|tues|wednes|thurs|fri|satur|sun)days?|mon|tue|tues|wed|weds|thu|thur|thurs|fri)\s*[:\-–]\s*([A-Za-z][\w'’ &-]{1,40}?)(?=\s+\d|\s*[,(]|\s*$)/i;
+const WEEKLY_LIST =
+  /\b(clubs?|timetable|activities|after[- ]school|each week|every week|weekly)\b/i;
+// A deadline's own date: "by this Friday", "no later than Monday 30th November", "before the end of January".
+const DEADLINE_WHEN = new RegExp(
+  String.raw`\b(?:by|before|no later than|until|due(?:\s+(?:by|on))?)\s+(` +
+    String.raw`(?:this\s+|next\s+)?(?:${DAY_NAME}|(?:mon|tue|tues|wed|weds|thu|thur|thurs|fri|sat|sun)\b\.?)` +
+    String.raw`(?:\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?(?:\s+(?:of\s+)?` +
+    MON +
+    String.raw`)?)?` +
+    String.raw`|today|tonight|tomorrow` +
+    String.raw`|(?:the\s+)?end\s+of\s+(?:the\s+)?(?:week|month|` +
+    MON +
+    String.raw`)` +
+    String.raw`|(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?` +
+    MON +
+    String.raw`|` +
+    MON +
+    String.raw`\s+\d{1,2}(?:st|nd|rd|th)?` +
+    String.raw`|\d{1,2}/\d{1,2}(?:/\d{2,4})?` +
+    String.raw`)\b`,
+  "i",
+);
+
+/** The date phrase a deadline gives ("by this Friday"), if its sentence has one. It decides a deadline's date, even
+ *  when the sentence also names another day: "it's on Tuesday 15th Dec and they need £14 by this Friday". */
+export function deadlineWhen(s: string): string {
+  return DEADLINE_WHEN.exec(s)?.[1]?.replace(/\.$/, "") || "";
+}
+
+/** "The panto is on Tuesday 15th Dec and they need £14 by this Friday": an event and a deadline in one sentence, as
+ *  its two parts (both the message's own words), so the rules find both. Null when the sentence is one thing. */
+export function deadlineParts(sn: string): [string, string] | null {
+  if (!deadlineWhen(sn) || !ACTION.test(sn)) return null;
+  for (const b of sn.matchAll(/,\s*(?:and|but|so)\s+|\s+(?:and|but|so)\s+|;\s*|,\s+/gi)) {
+    const first = sn.slice(0, b.index).replace(/[\s,;]+$/, "");
+    const rest = sn.slice((b.index || 0) + b[0].length);
+    const dated = DAY_MON.test(first) || MON_DAY.test(first) || NUMERIC_DATE.test(first);
+    if (dated && !deadlineWhen(first) && deadlineWhen(rest)) return [first, rest];
+  }
+  return null;
+}
 const ONE_DAY = new RegExp(
   String.raw`\b(?:on|this|next|by|until|till)\s+${DAY_NAME}\b|^(?:(?:and|also|but|so)\s+)?${DAY_NAME}\s+(?:is|will be|we|there)\b`,
   "i",
@@ -740,7 +817,7 @@ const NOUN_PHRASE = new RegExp(
 const THING_PHRASE =
   /\b((?:[\w-]+\s+){0,3}?(?:consent form|reply slip|permission slip|form|slip|payment|order|booking))\b/i;
 const DAY_AND_DAY = new RegExp(
-  String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:and|&|,)\s*\d{1,2}(?:st|nd|rd|th)?\s+` +
+  String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:and|&|,)\s*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day\s+)?\d{1,2}(?:st|nd|rd|th)?\s+` +
     MON +
     String.raw`\b`,
   "i",
@@ -750,7 +827,7 @@ const LINE_LABEL = /^([A-Z][\w' -]{2,40}?):\s+/;
 const LEADING_STOP =
   /^(?:(?:is|are|the|our|a|an|to|for|in|on|at|of|we|you|your|their|his|her|with|and|delighted|invite|invited|join|us)\s+)+/i;
 const GENERIC_LABEL =
-  /(?:^|\s)(?:reminders?|notes?|updates?|important|ps|fyi|re|fwd|urgent|news|newsletter|notice|info|information|announcement|message)$/i;
+  /(?:^|\s)(?:reminders?|notes?|updates?|important|ps|fyi|re|fwd|urgent|news|newsletter|notice|info|information|announcement|message|nursery|pre-?school|surgery|practice|clinic|dentists?|dental|school|primary|academy|office|pta)$|^(?:reminder|message|note|update)s?\s+from\b/i;
 const ASKED_ABOUT =
   /\b(?:when|what time|what day|what date|where)(?:'s|\s+is|\s+are|\s+will)?\s+(?:the\s+|our\s+|this\s+|that\s+)?([\w'’ -]{2,40}?)(?:\s+(?:is|are|be|on|happening|starting|starts?))?\s*\?/i;
 const INVITE =
@@ -779,6 +856,8 @@ const DATE_FIRST = new RegExp(
 );
 const GROUP =
   /^(?:year\s*\d{1,2}|y\d{1,2}|class\s*[\w-]+|reception|nursery|p\d|primary\s*\d|key stage \d|ks\d|all classes|(?:the\s+)?(?:children|pupils|students|kids|class))$/i;
+const GROUP_VISIT =
+  /^((?:year\s*\d{1,2}|y\d{1,2}|class\s*[\w-]+|reception|nursery|p\d))\s+(?:will|are going to|are)\s+(?:be\s+)?visit(?:ing)?\s+((?:the\s+)?[A-Z][\w'’ -]{1,40}?)(?=\s+(?:on|this|next|at|for|in|to)\b|[.,!;]|$)/i;
 const ACTIVITY =
   /^\s*((?:visiting|going (?:on|to)|travelling to|heading (?:off )?to|off to|taking part in|competing in|performing (?:at|in))\s.{2,60}?)(?=\s+(?:as part of|because|so that|for (?:the|their|a)|on (?:mon|tues|wednes|thurs|fri|satur|sun)|at \d|from \d|this|next|and will)\b|[.,!;(]|$)/i;
 
@@ -856,6 +935,11 @@ function nameFor(sn: string, heading: string, forward: boolean, before = "", pre
       return cap(whether ? `${act} ${whether[1].toLowerCase()} ${whether[2]}` : act); // "Let me know if Arjun can make it"
     }
     if (/\brsvp\b/i.test(clean)) return "RSVP";
+    const back =
+      /\bneed\s+(?:the\s+|your\s+|all\s+)?((?:[\w'’-]+\s+){0,3}?(?:forms?|slips?|books?|letters?|kit|costumes?))\s+(?:back|returned|handed in)\b/i.exec(
+        clean,
+      );
+    if (back) return `Return ${back[1].trim()}`;
     const money = /(£\s?\d[\d.,]*\s+(?:on|to|for|via)\s+[\w' ]{2,30}?)\s+(?:by|before)\b/i.exec(
       clean,
     );
@@ -887,6 +971,12 @@ function nameFor(sn: string, heading: string, forward: boolean, before = "", pre
     // a reply: "it's next Thursday after school!"
     const q = ASKED_ABOUT.exec(prev) || ASKED_ABOUT.exec(before); // … to "when the PTA bake off is?"
     if (q) return cap(q[1].trim());
+    const said = new RegExp(
+      // … or to "the letter about the panto trip?"
+      String.raw`\b(?:the|our|your|this|that)\s+((?:[\w'’-]+\s+){0,2}?(?:${EVENT_WORDS}))\b`,
+      "i",
+    ).exec(prev);
+    if (said) return cap(said[1].trim());
   }
   const asked = /\?\s*$/.test(clean) // "What do they need for the trip on …?" -> "Trip"
     ? new RegExp(
@@ -903,6 +993,8 @@ function nameFor(sn: string, heading: string, forward: boolean, before = "", pre
   const dw = DATE_WORD_SUBJECT.exec(clean);
   if (dw) return cap(dw[1].trim()); // "Friday is pyjama day for Children in Need"
   const body = clean.replace(WHEN_FIRST, "").replace(DATE_FIRST, ""); // "On Monday 7th December Year 4 will…"
+  const visit = GROUP_VISIT.exec(body); // "Year 3 will visit the Science Centre on …"
+  if (visit) return `${cap(visit[1].trim())} visit to ${visit[2].trim()}`;
   const s = SUBJECT.exec(body);
   const act = s ? ACTIVITY.exec(body.slice(s[0].length)) : null;
   if (s && act && (GROUP.test(s[1].trim()) || PRONOUN.test(s[1].trim()))) {
@@ -920,9 +1012,16 @@ function nameFor(sn: string, heading: string, forward: boolean, before = "", pre
     if (
       /^[A-Z][a-z]+$/.test(subj) &&
       ev &&
-      new RegExp(`\\b(?:her|his|their)\\s+${ev[1]}`, "i").test(body)
+      new RegExp(`\\b(?:her|his|their|a)\\s+(?:[\\w'’-]+\\s+)?${ev[1]}`, "i").test(body)
     ) {
       return `${subj}'s ${ev[1].toLowerCase()}`; // "Maya is turning 7 … her party" -> "Maya's party"
+    }
+    if (GROUP.test(subj)) {
+      const what = new RegExp(
+        String.raw`\b(?:a|an|the|our|their)\s+((?:[\w'’-]+\s+){0,2}?(?:${EVENT_WORDS}))\b`,
+        "i",
+      ).exec(body);
+      if (what) return cap(what[1].trim());
     }
     return cap(subj);
   }
@@ -1026,7 +1125,7 @@ export function rulesFind(text: string, today = ""): Raw[] {
   const body = head ? text.slice(head[0].length) : text;
   let before = "";
   for (const block of blocksOf(body)) {
-    const sents = sentences(block);
+    const sents = sentences(block).flatMap((sn) => deadlineParts(sn) || [sn]);
     const pos = text.indexOf(block.slice(0, 40));
     const ref = today ? refDateFor(text, pos >= 0 ? pos : 0, today) : "";
     sents.forEach((sn, i) => {
@@ -1053,8 +1152,28 @@ export function rulesFind(text: string, today = ""): Raw[] {
         NUMERIC_DATE.test(sn) ||
         BY_WEEKDAY.test(sn) ||
         THIS_WEEK_DAY.test(sn) ||
+        !!deadlineWhen(sn) ||
         single ||
         !!ord;
+      const tt = TIMETABLE_LINE.exec(sn);
+      if (
+        tt &&
+        WEEKLY_LIST.test(body) &&
+        !CLOSED.test(sn) &&
+        !(DAY_MON.test(sn) || MON_DAY.test(sn) || NUMERIC_DATE.test(sn))
+      ) {
+        out.push({
+          type: "weekly",
+          title: cap(tt[2].trim()),
+          child: "",
+          when: tt[1],
+          time: timeIn(sn),
+          prep: "",
+          quote: sn,
+          rules: true,
+        });
+        return;
+      }
       if (WEEKLY_DAYS.test(sn) && !THIS_WEEK_DAY.test(sn)) {
         const kept = sn.replace(INSTEAD, " ");
         if (!new RegExp(String.raw`\b${DAY_NAME}`, "i").test(kept)) return;
@@ -1243,7 +1362,7 @@ export async function findInMessage(
   const listed: string[] = []; // "on 9 and 10 December": one item, both days
   for (const it of kept) {
     for (const m of all(
-      String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:and|&|,)\s*(\d{1,2})(?:st|nd|rd|th)?\s+` +
+      String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:and|&|,)\s*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+` +
         MON +
         String.raw`\b`,
       "i",

@@ -687,6 +687,12 @@ function MobileQuickBar({ onChat, onCompose, onYou, onTest, onSignOut }: {
                 <Plug size={16} style={{ color: "var(--professional)" }} /> Connect
               </Link>
               {inNativeApp && (
+                <Link to="/family" onClick={close}
+                  className="flex items-center gap-3 rounded-xl px-3 py-3 text-[14px] text-foreground/90 active:bg-secondary">
+                  <Heart size={16} style={{ color: "var(--family)" }} /> Your week
+                </Link>
+              )}
+              {inNativeApp && (
                 <Link to="/workspace/reader" onClick={close}
                   className="flex items-center gap-3 rounded-xl px-3 py-3 text-[14px] text-foreground/90 active:bg-secondary">
                   <ListTodo size={16} style={{ color: "var(--family)" }} /> Message reader

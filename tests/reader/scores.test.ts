@@ -42,10 +42,18 @@ for (const set of ["messages", "heldout", "heldout2"]) {
   }
 }
 
-test("the check set, rules alone: no worse than on 15 Nov 2026 (17 of 24 found, 13 well named, 3 unwanted)", async () => {
-  const t = await score(CHECK_MESSAGES, false);
+test("the first check set, now used for tuning, rules alone: no worse than on 26 Dec 2026 (24 of 24 found, 23 well named, 2 unwanted)", async () => {
+  const t = await score(fixture("check-nov.json").messages, false);
   assert.equal(t.want, 24);
+  assert.ok(t.found >= 24, `found ${t.found}`);
+  assert.ok(t.named >= 23, `named ${t.named}`);
+  assert.ok(t.unwanted <= 2, `unwanted ${t.unwanted}`);
+});
+
+test("the check set, rules alone: no worse than when it was written on 26 Dec 2026 (17 of 20 found, 15 well named, 3 unwanted)", async () => {
+  const t = await score(CHECK_MESSAGES, false);
+  assert.equal(t.want, 20);
   assert.ok(t.found >= 17, `found ${t.found}`);
-  assert.ok(t.named >= 13, `named ${t.named}`);
+  assert.ok(t.named >= 15, `named ${t.named}`);
   assert.ok(t.unwanted <= 3, `unwanted ${t.unwanted}`);
 });

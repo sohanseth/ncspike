@@ -1,0 +1,426 @@
+/**
+ * The family's things, kept on this phone (phone-first MVP, step 2).
+ *
+ * What the reader found waits here until the parent adds or skips it; what they add makes up their week. It all
+ * stays in this phone's storage for the app: nothing is sent to a server or to any AI, and nothing is logged. No
+ * account is needed. A shared message itself isn't kept, only what the parent adds from it, with the sentence it came
+ * from (so they can see why).
+ *
+ * Pure functions over a plain object, so the screens and the tests use the same code; `loadFamily` and `saveFamily`
+ * are the only parts that touch storage.
+ */
+import type { Found } from "@/lib/reader/family-engine";
+
+export const FAMILY_KEY = "nc.family.v1";
+
+/** A child's colour, from the shared tile tokens (styles.css). */
+export type Colour = "peach" | "mint" | "lavender" | "lilac";
+export const COLOURS: Colour[] = ["peach", "mint", "lavender", "lilac"];
+
+export interface Child {
+  id: string;
+  name: string;
+  colour: Colour;
+}
+
+export type Source = "paste" | "photo" | "shared";
+export type Kind = Found["type"];
+
+/** Something the parent added: an event, a deadline, a day off, or something every week. */
+export interface Thing {
+  id: string;
+  type: Kind;
+  title: string;
+  childId: string; // "" when it's for the whole family
+  date: string;
+  endDate: string;
+  weekdays: number[]; // 0 = Monday
+  time: string;
+  bring: string;
+  quote: string;
+  source: Source;
+  addedAt: string;
+  doneAt: string; // a deadline the parent has done
+}
+
+/** Something the reader found, waiting for Add or Skip. */
+export interface Proposal {
+  id: string;
+  found: Found;
+  childId: string;
+  source: Source;
+  foundAt: string;
+}
+
+export interface Family {
+  v: 1;
+  children: Child[];
+  things: Thing[];
+  proposals: Proposal[];
+  skipped: string[]; // fingerprints of what the parent skipped, so it isn't offered again
+  setupDone: boolean;
+  headsUp: { on: boolean; at: string }; // the evening heads-up (step 4)
+}
+
+export interface KeyValue {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export function emptyFamily(): Family {
+  return {
+    v: 1,
+    children: [],
+    things: [],
+    proposals: [],
+    skipped: [],
+    setupDone: false,
+    headsUp: { on: false, at: "19:00" },
+  };
+}
+
+export function newId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function storage(): KeyValue | null {
+  try {
+    return typeof window !== "undefined" && window.localStorage ? window.localStorage : null;
+  } catch {
+    return null; // storage can be switched off
+  }
+}
+
+const isStr = (x: unknown): x is string => typeof x === "string";
+const KINDS: Kind[] = ["weekly", "event", "forward", "closure"];
+
+function cleanThing(x: Record<string, unknown>): Thing | null {
+  if (!isStr(x.id) || !isStr(x.title) || !KINDS.includes(x.type as Kind)) return null;
+  const s = (k: string) => (isStr(x[k]) ? (x[k] as string) : "");
+  return {
+    id: x.id,
+    type: x.type as Kind,
+    title: x.title,
+    childId: s("childId"),
+    date: s("date"),
+    endDate: s("endDate"),
+    weekdays: Array.isArray(x.weekdays)
+      ? (x.weekdays as unknown[]).filter(
+          (d): d is number => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6,
+        )
+      : [],
+    time: s("time"),
+    bring: s("bring"),
+    quote: s("quote"),
+    source: (["paste", "photo", "shared"].includes(s("source")) ? s("source") : "paste") as Source,
+    addedAt: s("addedAt"),
+    doneAt: s("doneAt"),
+  };
+}
+
+/** What's kept on this phone, or an empty family. Something unreadable is set aside, never thrown away. */
+export function loadFamily(kv: KeyValue | null = storage()): Family {
+  const raw = kv?.getItem(FAMILY_KEY);
+  if (!raw) return emptyFamily();
+  try {
+    const d = JSON.parse(raw) as Record<string, unknown>;
+    if (d?.v !== 1) throw new Error("unknown version");
+    const f = emptyFamily();
+    f.children = (Array.isArray(d.children) ? d.children : [])
+      .filter((c): c is Child => isStr(c?.id) && isStr(c?.name))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        colour: COLOURS.includes(c.colour) ? c.colour : "peach",
+      }));
+    f.things = (Array.isArray(d.things) ? d.things : [])
+      .map((t) => cleanThing(t as Record<string, unknown>))
+      .filter((t): t is Thing => !!t);
+    f.proposals = (Array.isArray(d.proposals) ? d.proposals : []).filter(
+      (p): p is Proposal =>
+        isStr(p?.id) && isStr(p?.found?.title) && KINDS.includes(p?.found?.type),
+    );
+    f.skipped = (Array.isArray(d.skipped) ? d.skipped : []).filter(isStr);
+    f.setupDone = d.setupDone === true;
+    const h = d.headsUp as { on?: unknown; at?: unknown } | undefined;
+    f.headsUp = {
+      on: h?.on === true,
+      at: isStr(h?.at) && /^\d{2}:\d{2}$/.test(h.at) ? h.at : "19:00",
+    };
+    return f;
+  } catch {
+    try {
+      kv?.setItem(`${FAMILY_KEY}.unreadable`, raw); // kept for a fix, not lost
+    } catch {
+      /* full: nothing more to do */
+    }
+    return emptyFamily();
+  }
+}
+
+export function saveFamily(f: Family, kv: KeyValue | null = storage()): boolean {
+  try {
+    kv?.setItem(FAMILY_KEY, JSON.stringify(f));
+    return !!kv;
+  } catch {
+    return false; // storage full or switched off
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ what's what
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** The same thing, however it was found: its kind, its day(s) and its name. */
+export function fingerprint(x: {
+  type: string;
+  date: string;
+  weekdays: number[];
+  title: string;
+}): string {
+  return `${x.type}|${x.date}|${x.weekdays.join(",")}|${norm(x.title)}`;
+}
+
+function childFor(f: Family, name: string): string {
+  if (name) {
+    const c = f.children.find((k) => norm(k.name) === norm(name));
+    if (c) return c.id;
+  }
+  return f.children.length === 1 ? f.children[0].id : "";
+}
+
+/** What the reader found, offered for Add or Skip; what's already added, offered, or skipped isn't offered again. */
+export function propose(
+  f: Family,
+  found: Found[],
+  source: Source,
+  now = new Date().toISOString(),
+): { family: Family; offered: number; already: number } {
+  const seen = new Set([
+    ...f.things.map(fingerprint),
+    ...f.proposals.map((p) => fingerprint(p.found)),
+    ...f.skipped,
+  ]);
+  const proposals = [...f.proposals];
+  let offered = 0,
+    already = 0;
+  for (const it of found) {
+    const fp = fingerprint(it);
+    if (seen.has(fp)) {
+      already++;
+      continue;
+    }
+    seen.add(fp);
+    proposals.push({
+      id: newId(),
+      found: it,
+      childId: childFor(f, it.child),
+      source,
+      foundAt: now,
+    });
+    offered++;
+  }
+  return { family: { ...f, proposals }, offered, already };
+}
+
+export function setProposalChild(f: Family, proposalId: string, childId: string): Family {
+  return {
+    ...f,
+    proposals: f.proposals.map((p) => (p.id === proposalId ? { ...p, childId } : p)),
+  };
+}
+
+/** Add: what was found becomes one of the family's things. */
+export function keep(f: Family, proposalId: string, now = new Date().toISOString()): Family {
+  const p = f.proposals.find((x) => x.id === proposalId);
+  if (!p) return f;
+  const it = p.found;
+  const thing: Thing = {
+    id: p.id,
+    type: it.type,
+    title: it.title,
+    childId: p.childId,
+    date: it.date,
+    endDate: it.endDate,
+    weekdays: it.weekdays,
+    time: it.time,
+    bring: it.bring,
+    quote: it.quote,
+    source: p.source,
+    addedAt: now,
+    doneAt: "",
+  };
+  return {
+    ...f,
+    things: [...f.things, thing],
+    proposals: f.proposals.filter((x) => x.id !== proposalId),
+  };
+}
+
+/** Skip: not wanted, and not offered again. */
+export function skip(f: Family, proposalId: string): Family {
+  const p = f.proposals.find((x) => x.id === proposalId);
+  if (!p) return f;
+  return {
+    ...f,
+    proposals: f.proposals.filter((x) => x.id !== proposalId),
+    skipped: [...f.skipped, fingerprint(p.found)].slice(-500),
+  };
+}
+
+export function updateThing(f: Family, id: string, change: Partial<Omit<Thing, "id">>): Family {
+  return { ...f, things: f.things.map((t) => (t.id === id ? { ...t, ...change } : t)) };
+}
+
+export function removeThing(f: Family, id: string): Family {
+  return { ...f, things: f.things.filter((t) => t.id !== id) };
+}
+
+export function addChild(f: Family, name: string): Family {
+  const n = name.trim();
+  if (!n || f.children.some((c) => norm(c.name) === norm(n))) return f;
+  const used = new Set(f.children.map((c) => c.colour));
+  const colour = COLOURS.find((c) => !used.has(c)) || COLOURS[f.children.length % COLOURS.length];
+  return { ...f, children: [...f.children, { id: newId(), name: n, colour }] };
+}
+
+export function renameChild(f: Family, id: string, name: string): Family {
+  const n = name.trim();
+  if (!n) return f;
+  return { ...f, children: f.children.map((c) => (c.id === id ? { ...c, name: n } : c)) };
+}
+
+/** A child taken off: their things stay, for the whole family. */
+export function removeChild(f: Family, id: string): Family {
+  return {
+    ...f,
+    children: f.children.filter((c) => c.id !== id),
+    things: f.things.map((t) => (t.childId === id ? { ...t, childId: "" } : t)),
+    proposals: f.proposals.map((p) => (p.childId === id ? { ...p, childId: "" } : p)),
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ the week
+export function addDays(day: string, n: number): string {
+  const t = new Date(`${day}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+}
+
+/** 0 = Monday … 6 = Sunday. */
+export function weekdayOf(day: string): number {
+  return (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+}
+
+/** Minutes after midnight of the first time in "1pm til 3pm", "9.30am", "15:15"; null for "after school". */
+export function startMinutes(time: string): number | null {
+  const m = /\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?\b/i.exec(time);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] || 0);
+  const ap = (m[3] || /(am|pm)\b/i.exec(time.slice(m.index))?.[1] || "").toLowerCase();
+  if (ap === "pm" && h < 12) h += 12;
+  if (ap === "am" && h === 12) h = 0;
+  if (!ap && !m[2]) return null; // a bare number isn't a time
+  return h <= 23 && min <= 59 ? h * 60 + min : null;
+}
+
+function byTime(a: Thing, b: Thing): number {
+  const x = startMinutes(a.time),
+    y = startMinutes(b.time);
+  if (x === null && y === null) return a.title.localeCompare(b.title);
+  if (x === null) return 1;
+  if (y === null) return -1;
+  return x - y;
+}
+
+function onDay(t: Thing, day: string): boolean {
+  if (t.type === "weekly") return t.weekdays.includes(weekdayOf(day));
+  if (!t.date) return false;
+  return t.endDate && t.endDate > t.date ? day >= t.date && day <= t.endDate : day === t.date;
+}
+
+export interface Day {
+  date: string;
+  offs: Thing[]; // days off: no school, no club
+  things: Thing[]; // events and every-week things, by time
+  due: Thing[]; // deadlines on this day, not yet done
+}
+
+/** Seven days from today: what's on each one. A weekly thing stays off a day that's a day off for everyone. */
+export function weekFrom(f: Family, today: string, days = 7): Day[] {
+  const out: Day[] = [];
+  for (let i = 0; i < days; i++) {
+    const date = addDays(today, i);
+    const offs = f.things.filter((t) => t.type === "closure" && onDay(t, date));
+    out.push({
+      date,
+      offs,
+      things: f.things
+        .filter((t) => (t.type === "event" || t.type === "weekly") && onDay(t, date))
+        .sort(byTime),
+      due: f.things.filter((t) => t.type === "forward" && !t.doneAt && t.date === date),
+    });
+  }
+  return out;
+}
+
+/** Deadlines not yet done, soonest first (and those that have passed, first of all); then those with no date. */
+export function toDo(f: Family): Thing[] {
+  return f.things
+    .filter((t) => t.type === "forward" && !t.doneAt)
+    .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+}
+
+/** What's coming after the week: events and days off, soonest first. */
+export function later(f: Family, today: string, days = 7): Thing[] {
+  const from = addDays(today, days);
+  return f.things
+    .filter((t) => (t.type === "event" || t.type === "closure") && t.date >= from)
+    .sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
+}
+
+/** What a heads-up for tomorrow would say: the deadlines and things on that day, with what to bring. */
+export function tomorrowsList(f: Family, today: string): { day: Day; lines: string[] } {
+  const day = weekFrom(f, addDays(today, 1), 1)[0];
+  const name = (t: Thing) => {
+    const c = f.children.find((k) => k.id === t.childId);
+    return c ? `${c.name}: ${t.title}` : t.title;
+  };
+  const lines = [
+    ...day.offs.map((t) => t.title),
+    ...day.due.map((t) => `Due: ${name(t)}`),
+    ...day.things.map(
+      (t) => `${name(t)}${t.time ? `, ${t.time}` : ""}${t.bring ? ` (bring ${t.bring})` : ""}`,
+    ),
+  ];
+  return { day, lines };
+}
+
+/** Keeps the phone's copy small: done deadlines after two weeks, past events after a month. Weekly things stay. */
+export function tidy(f: Family, today: string): Family {
+  const doneBy = addDays(today, -14),
+    pastBy = addDays(today, -30);
+  return {
+    ...f,
+    things: f.things.filter((t) => {
+      if (t.type === "weekly") return true;
+      if (t.type === "forward") return !t.doneAt || t.doneAt.slice(0, 10) >= doneBy;
+      return !t.date || (t.endDate || t.date) >= pastBy;
+    }),
+  };
+}
+
+/** For the delete-everything button. */
+export function forgetEverything(kv: KeyValue | null = storage()): void {
+  try {
+    kv?.setItem(FAMILY_KEY, JSON.stringify(emptyFamily()));
+  } catch {
+    /* nothing more to do */
+  }
+}

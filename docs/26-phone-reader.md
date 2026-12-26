@@ -14,7 +14,25 @@ them: dates, deadlines, days off, what to bring. Nothing leaves the phone.
 - `src/lib/reader/reader-check.ts` and `reader-check-messages.ts`: *Check the reader*, 17 made-up messages with
   known answers, read on the phone with the rules alone and with Apple's model. Its result holds only numbers and
   the made-up messages' names, so it can be shared. Don't tune the reader on these messages: they're how Apple's
-  model is measured. On 15 Nov 2026 the rules alone found 17 of 24 (13 well named, 3 unwanted).
+  model is measured. The set was replaced on 26 Dec 2026 (20 things to find; the rules alone found 17, 15 well
+  named, 3 unwanted); the first set, used for tuning since, is `tests/reader/fixtures/check-nov.json`.
+
+## Measured on an iPhone, 26 Dec 2026
+
+The first check set (17 messages, 24 things to find), on the user's iPhone with Apple's model, 4.2 s a message:
+
+| | Found | Well named | Unwanted |
+|---|---|---|---|
+| Rules alone | 17 | 13 | 3 |
+| Model with the rules' extras | 20 | 19 | 11 |
+| Model's own items | 19 | 19 | 4 |
+
+So when the model runs, a parent sees only its items (`shownItems` in `phone-reader.ts`); the rules are what the
+phone falls back on when the model can't run, or refuses a message (Apple's guardrail refused a coat advert). The
+check still measures all three. Fixed after it: a deadline takes its own date ("on Tuesday 15th Dec … £14 by this
+Friday" is due Friday, from the model or the rules); "the end of January"; an event and a deadline in one sentence
+are two items; "Tuesday 1st and Wednesday 2nd December"; a term start the model calls a closure; "Monday: Netball"
+lines in a list of clubs; labels that name the sender ("Tiny Steps Nursery:") aren't the event's name.
 - `src/routes/workspace.reader.tsx`: the *Message reader* page (`/workspace/reader`), in the iPhone app's More menu.
 - `ios/App/App/MainViewController.swift` registers the app's own plugins: `FoundItems` (Apple's model),
   `LetterText` (a photo's words, with Apple's Vision), `SharedInbox` (what other apps shared) and `OnDeviceLLM`

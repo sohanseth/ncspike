@@ -1,141 +1,131 @@
 // The invented messages behind "Check the message reader" (reader-check.ts), with what each should give.
-// Written on 15 Nov 2026, before Apple's model was tried on them, and never used to tune the reader: they are how
-// Apple's model is measured on a real iPhone, against the rules alone. Every name, school, number and message is
-// made up (phone numbers from Ofcom's drama ranges).
+// Written on 26 Dec 2026, after the first set (now tests/reader/fixtures/check-nov.json) had been used to tune the
+// reader, and never used to tune it: they are how Apple's model is measured on a real iPhone, against the rules alone.
+// Every name, school, number and message is made up (phone numbers from Ofcom's drama ranges). Read as on
+// Monday 4 January 2027, the first day of a spring term.
 import type { TestMessage } from "./score-lib";
+
+const TODAY = "2027-01-04";
 
 export const CHECK_MESSAGES: TestMessage[] = [
   {
-    id: "photo-letter",
-    today: "2026-11-23",
-    text: "St Mary's Primary School\nDear Parents and Carers,\n\nYear 2 have been learning about the Great Fire of London and on Thursday 3rd December we will be holding a special assembly to share our work. Parents are welcome to join us in the hall at 9am.\n\nChildren may come to school dressed as a Londoner from 1666 on the day if they wish.\n\nKind regards,\nMrs Okafor\nYear 2 Teacher",
-    expect: [{ type: "event", date: "2026-12-03", title: ["assembly"] }],
+    id: "cake-sale-chat",
+    today: TODAY,
+    text: "[03/01/2027, 19:02] Hannah: PTA cake sale is this Friday after school 🍰 can anyone bake?\n[03/01/2027, 19:05] Tom: I'll do brownies",
+    expect: [{ type: "event", date: "2027-01-08", title: ["cake sale", "sale"] }],
   },
   {
-    id: "nursery-party",
-    today: "2026-11-23",
-    text: "Tiny Steps Nursery: Our Christmas party will be on Friday 18th December. Children can wear party clothes. Please let us know by Friday 11th December if your child has any food allergies we don't already know about.",
+    id: "science-trip",
+    today: TODAY,
+    text: "Dear Parents,\n\nYear 3 will visit the Science Centre on Wednesday 20th January. The cost is £9.50, payable on ParentPay by Friday 15th January.\n\nPlease send your child with a packed lunch and a waterproof coat.\n\nMr Hughes",
     expect: [
-      { type: "event", date: "2026-12-18", title: ["party"] },
-      { type: "forward", date: "2026-12-11", title: ["let us know", "allerg"] },
+      { type: "event", date: "2027-01-20", title: ["science", "visit", "trip"] },
+      { type: "forward", date: "2027-01-15", title: ["pay", "£9.50"] },
     ],
   },
   {
-    id: "swim-cancelled",
-    today: "2026-11-23",
-    text: "[22/11/2026, 18:40] Coach Dan: No swimming squad this Wednesday as the pool is closed for repairs. Back to normal next week.\n[22/11/2026, 18:42] Amira: Thanks Dan!",
-    expect: [{ type: "closure", date: "2026-11-25", title: ["swimming", "squad", "pool"] }],
-  },
-  {
-    id: "jabs",
-    today: "2026-11-23",
-    children: ["Noah"],
-    text: "Reminder from Riverside Surgery: Noah has an appointment for his 12 month jabs on Tuesday 1st December at 10:20. To cancel reply CANCEL.",
-    expect: [{ type: "event", date: "2026-12-01", title: ["appointment", "jabs"] }],
-  },
-  {
-    id: "options-evening",
-    today: "2026-11-23",
-    text: "Subject: Year 9 options evening\n\nDear Parent/Carer,\n\nOur Year 9 options evening takes place on Wednesday 9 December, 6pm to 8pm. Option forms must be returned by Friday 15 January.\n\nMr Clarke\nHead of Year 9",
+    id: "inset-half-term",
+    today: TODAY,
+    text: "Reminder: school is closed to pupils on Friday 12th February (INSET day). Half term then runs from Monday 15th to Friday 19th February.",
     expect: [
-      { type: "event", date: "2026-12-09", title: ["options evening", "evening"] },
-      { type: "forward", date: "2027-01-15", title: ["form", "return"] },
+      { type: "closure", date: "2027-02-12", title: ["closed", "inset"] },
+      { type: "closure", date: "2027-02-15", title: ["half term"] },
     ],
   },
   {
-    id: "lost-bottle",
-    today: "2026-11-23",
-    text: "[23/11/2026, 07:55] Becky: Morning all! Has anyone seen a blue water bottle with a dinosaur on it?\n[23/11/2026, 08:02] Tom: Not seen it sorry\n[23/11/2026, 08:10] Becky: No worries, will check lost property",
+    id: "rainbows-moves",
+    today: TODAY,
+    text: "Rainbows is moving to Thursdays from 14th January, 5.30-6.30pm at St Luke's hall.",
+    expect: [{ type: "weekly", weekdays: [3], title: ["rainbows"] }],
+  },
+  {
+    id: "dentist-text",
+    today: TODAY,
+    children: ["Ella"],
+    text: "Hi, this is Northgate Dental. Ella's appointment is confirmed for Mon 25 Jan at 3:40pm. Reply N to cancel.",
+    expect: [{ type: "event", date: "2027-01-25", title: ["appointment", "dent"] }],
+  },
+  {
+    id: "bounce-party",
+    today: TODAY,
+    children: ["Theo"],
+    text: "Hi all! Ruby is turning 7 and we're having a party at Bounce Zone on Saturday 30th January, 2-4pm. Please let me know if Theo can come by Sunday 24th 😊",
+    expect: [
+      { type: "event", date: "2027-01-30", title: ["party"] },
+      { type: "forward", date: "2027-01-24", title: ["let me know", "rsvp", "reply"] },
+    ],
+  },
+  {
+    id: "book-day",
+    today: TODAY,
+    text: "World Book Day is on Thursday 4th March – children can come dressed as their favourite book character.",
+    expect: [{ type: "event", date: "2027-03-04", title: ["book day", "world book"] }],
+  },
+  {
+    id: "jacket-advert",
+    today: TODAY,
+    text: "Half price ski jackets this weekend only at Peak Outdoor! Use code SNOW50 online.",
     expect: [],
   },
   {
-    id: "jumper-day",
-    today: "2026-11-23",
-    text: "Save the Children Christmas Jumper Day is Thursday 10th December. Children can wear a festive jumper with their uniform for a £1 donation.",
-    expect: [{ type: "event", date: "2026-12-10", title: ["jumper"] }],
+    id: "photo-order",
+    today: TODAY,
+    text: "Please return the school photo order form by the end of January.",
+    expect: [{ type: "forward", date: "2027-01-31", title: ["return", "photo", "order form"] }],
   },
   {
-    id: "club-list",
-    today: "2026-11-23",
-    text: "Spring term clubs\nMonday: Netball 3.15-4.15pm\nWednesday: Choir 12.30pm\nThursday: Chess club 3.15-4.30pm\nClubs start the week of 11th January.",
+    id: "residential",
+    today: TODAY,
+    text: "The Year 6 residential is from Monday 8th to Friday 12th March, and the final payment of £120 is due by Monday 1st February.",
     expect: [
-      { type: "weekly", weekdays: [0], title: ["netball"] },
-      { type: "weekly", weekdays: [2], title: ["choir"] },
-      { type: "weekly", weekdays: [3], title: ["chess"] },
+      { type: "event", date: "2027-03-08", title: ["residential"] },
+      { type: "forward", date: "2027-02-01", title: ["pay", "payment", "£120"] },
     ],
-    maybe: [{ type: "event", date: "2027-01-11" }],
+  },
+  {
+    id: "frozen-pitch",
+    today: "2027-01-09",
+    text: "[09/01/2027, 08:15] Coach Sam: Training cancelled this morning due to the frozen pitch, sorry all ❄️",
+    expect: [{ type: "closure", date: "2027-01-09", title: ["training", "cancel"] }],
+  },
+  {
+    id: "swimming-term",
+    today: TODAY,
+    text: "Swimming lessons for Year 4 start next week and will be every Tuesday afternoon until Easter. Please bring a towel and swimming costume each week.",
+    expect: [{ type: "weekly", weekdays: [1], title: ["swimming"] }],
+  },
+  {
+    id: "parents-evening",
+    today: TODAY,
+    text: "Parents' evening is on Tuesday 26th and Thursday 28th January. Appointment booking opens on Monday 18th January at 6pm.",
+    expect: [{ type: "event", date: "2027-01-26", title: ["parents", "evening"] }],
+    maybe: [{ date: "2027-01-18" }, { date: "2027-01-28" }],
+  },
+  {
+    id: "nursery-photos",
+    today: TODAY,
+    text: "Little Acorns: Individual photos will be taken on Wednesday 13th January. Please make sure your child is in nursery that morning.",
+    expect: [{ type: "event", date: "2027-01-13", title: ["photo"] }],
+  },
+  {
+    id: "club-spaces-chat",
+    today: TODAY,
+    text: "[05/01/2027, 21:10] Priya: Does anyone know if the after school club has spaces?\n[05/01/2027, 21:12] Jo: I think it's full until Easter",
+    expect: [],
   },
   {
     id: "non-uniform",
-    today: "2026-11-25",
-    text: "Just a reminder that tomorrow is non-uniform day to raise money for the Year 6 trip. Please bring £1 in an envelope.",
-    expect: [{ type: "event", date: "2026-11-26", title: ["non-uniform"] }],
+    today: TODAY,
+    text: "Friday 22nd January is a non-uniform day in aid of the food bank. Please bring a tin or £1.",
+    expect: [{ type: "event", date: "2027-01-22", title: ["non-uniform", "uniform"] }],
   },
   {
-    id: "party-card",
-    today: "2026-11-23",
-    children: ["Ruby"],
-    text: "You're invited to Isla's 5th birthday party! Saturday 12th December, 10am-12pm at Funky Monkeys soft play. RSVP to Jess on 07700 900123 by 5th December.",
+    id: "flu-spray",
+    today: TODAY,
+    text: "The nasal flu vaccination team will be in school on Tuesday 2nd February. If you haven't yet, please complete the online consent form by Wednesday 27th January.",
     expect: [
-      { type: "event", date: "2026-12-12", title: ["party"] },
-      { type: "forward", date: "2026-12-05", title: ["rsvp"] },
-    ],
-  },
-  {
-    id: "staff-training",
-    today: "2026-11-23",
-    text: "Please note school will be closed to pupils on Monday 4th January for staff training. Spring term starts for children on Tuesday 5th January.",
-    expect: [
-      { type: "closure", date: "2027-01-04", title: ["closed", "training"] },
-      { type: "event", date: "2027-01-05", title: ["term"] },
-    ],
-  },
-  {
-    id: "booking-open",
-    today: "2026-11-23",
-    text: "Parents' evening appointments for Reception are now open on SchoolCloud. Evenings are Tuesday 1st and Wednesday 2nd December. Please book by Friday 27th November.",
-    expect: [
-      { type: "event", date: "2026-12-01", title: ["evening"] },
-      { type: "forward", date: "2026-11-27", title: ["book"] },
-    ],
-    maybe: [{ type: "event", date: "2026-12-02" }],
-  },
-  {
-    id: "pe-swap",
-    today: "2026-11-23",
-    text: "From next week Class 4 will have PE on Mondays and Fridays instead of Tuesdays. Please make sure kits are in school.",
-    expect: [{ type: "weekly", weekdays: [0, 4], title: ["pe"] }],
-  },
-  {
-    id: "panto-chat",
-    today: "2026-11-23",
-    text: "[23/11/2026, 20:15] Priya: Did everyone get the letter about the panto trip? It's on Tuesday 15th Dec and they need £14 on ParentPay by this Friday\n[23/11/2026, 20:17] Lucy: Yes, paid already 👍",
-    expect: [
-      { type: "event", date: "2026-12-15", title: ["panto", "trip"] },
-      { type: "forward", date: "2026-11-27", title: ["£14", "pay"] },
-    ],
-  },
-  {
-    id: "coat-advert",
-    today: "2026-11-23",
-    text: "Get 15% off kids' winter coats this weekend only at Little Threads! Use code SNOW15 online.",
-    expect: [],
-  },
-  {
-    id: "dentist-recall",
-    today: "2026-11-23",
-    children: ["Zara"],
-    text: "Smile Bright Dental: It's time for Zara's check-up. Please call us on 0161 496 0000 to book an appointment before the end of January.",
-    expect: [{ type: "forward", title: ["book", "check-up", "call", "appointment"] }],
-  },
-  {
-    id: "two-children",
-    today: "2026-11-23",
-    children: ["Leo", "Maya"],
-    text: "Leo's football match is on Saturday 28th November at 9.30am, kick off at Westfield Park. Maya has her ballet exam on Sunday 6th December at 2pm, hair in a bun please.",
-    expect: [
-      { type: "event", date: "2026-11-28", title: ["football", "match"] },
-      { type: "event", date: "2026-12-06", title: ["ballet", "exam"] },
+      { type: "event", date: "2027-02-02", title: ["flu", "vaccination"] },
+      { type: "forward", date: "2027-01-27", title: ["consent"] },
     ],
   },
 ];
