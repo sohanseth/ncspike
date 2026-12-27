@@ -200,17 +200,19 @@ Recipient: "You choose who receives this when you share." Buttons: Share… · C
 
 ## 7. Tokens
 
-Role tokens to add to `src/styles.css` (names stay, values follow the palette decision):
+Selected palette: **warm white and indigo**. The page is #FCFCFF, #5443C7 is the single primary action,
+violet marks discovery and teal marks confirmed states. Define these as `oklch` role tokens in `src/styles.css`;
+the hex values below record the chosen brand colours, not utility classes.
 
-| Role token | Use | Meadow and lime (current brand) | Brief palette |
-| --- | --- | --- | --- |
-| `--canvas` | page | `--background` | #FCFCFF |
-| `--ink` | text | `--foreground` | deep ink, to define |
-| `--action` / `--action-foreground` | the one primary button | `--primary` / `--foreground` | #5443C7 / white |
-| `--discovery` | review queue, found items | `--learning` (violet) | restrained violet |
-| `--confirmed` | resolved, checked | `--success` (teal-green) | teal |
-| `--uncertain` | uncertainty chip | `--warning` | amber, to define |
-| `--stale` | unknown, disconnected | `--private-card` (neutral grey) | neutral grey |
+| Role token | Use | Selected value |
+| --- | --- | --- |
+| `--canvas` | page | #FCFCFF |
+| `--ink` | text | deep indigo-charcoal, with at least 4.5:1 body-text contrast |
+| `--action` / `--action-foreground` | the one primary button | #5443C7 / #FCFCFF |
+| `--discovery` | review queue, found items | restrained violet, distinct from the indigo action |
+| `--confirmed` | resolved, checked | teal, always paired with words or an icon |
+| `--uncertain` | uncertainty chip | amber, always paired with explicit uncertainty copy |
+| `--stale` | unknown, disconnected | neutral grey |
 
 Type: headline `font-display` 26/32 semibold; body Inter 16/24; meta 14/20 `text-muted-foreground`; section labels
 `font-mono` 11px uppercase. Card radius `rounded-2xl`, `shadow-soft`. Buttons 48px high, all targets at least 44px.
@@ -265,7 +267,7 @@ Requested, not built:
 
 ## 11. Handoff
 
-- Changed files: this document only (`docs/29-today-home-plan.md`). No app, backend, auth or schema change.
+- Changed files: the plan and the saved design preference only. No app, backend, auth or schema change.
 - Proposed scope for the build task: a synthetic, labelled preview of composition A at a new additive route, using
   fixture 05; existing routes untouched until the contract in section 10 is agreed.
 - Evidence: the current home's structure read from the code and the supplied screenshot; route list confirmed from
@@ -274,6 +276,6 @@ Requested, not built:
   not results. Briefs 01 and 05 and the 01 audit were not in the project, so any state they define beyond section 6
   is not covered.
 - Data shared: none. Only made-up names and times appear here.
-- Open decision for the founder: palette (current meadow and lime, or #FCFCFF with #5443C7).
+- Palette decided by the founder: warm white #FCFCFF with indigo #5443C7; violet for discovery and teal for confirmed states.
 - Rollback: delete this file.
 - Next task: 03 · Claude Code confirms or amends the field list in section 10 and supplies fixture 05.
