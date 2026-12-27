@@ -53,6 +53,40 @@ export interface Proposal {
   foundAt: string;
 }
 
+/** Why a parent said something found was wrong. */
+export type Wrong = "date" | "name" | "notReal";
+export const WRONG: Wrong[] = ["date", "name", "notReal"];
+
+/** "Was this right?", as numbers kept on the phone: never a message, a name or what was found. The parent can share
+ *  them (Settings → How it's going); nothing is sent otherwise. */
+export interface Tally {
+  since: string; // the day counting started
+  read: number; // messages read
+  withModel: number; // of those, read with Apple's model
+  found: number; // things found in them
+  added: number;
+  skipped: number; // skipped without saying anything was wrong
+  wrong: Record<Wrong, number>;
+  missed: number; // "I missed something" after a message was read
+  removed: number; // added, then taken off the week
+  failed: number; // messages or photos that couldn't be read
+}
+
+export function emptyTally(since = ""): Tally {
+  return {
+    since,
+    read: 0,
+    withModel: 0,
+    found: 0,
+    added: 0,
+    skipped: 0,
+    wrong: { date: 0, name: 0, notReal: 0 },
+    missed: 0,
+    removed: 0,
+    failed: 0,
+  };
+}
+
 export interface Family {
   v: 1;
   children: Child[];
@@ -62,6 +96,7 @@ export interface Family {
   setupDone: boolean;
   headsUp: { on: boolean; at: string }; // the evening heads-up
   headsUpAsked: boolean; // offered once on the home screen, after the first thing is added
+  tally: Tally;
 }
 
 export interface KeyValue {
@@ -79,6 +114,7 @@ export function emptyFamily(): Family {
     setupDone: false,
     headsUp: { on: false, at: "19:00" },
     headsUpAsked: false,
+    tally: emptyTally(),
   };
 }
 
@@ -149,6 +185,22 @@ export function loadFamily(kv: KeyValue | null = storage()): Family {
     f.skipped = (Array.isArray(d.skipped) ? d.skipped : []).filter(isStr);
     f.setupDone = d.setupDone === true;
     f.headsUpAsked = d.headsUpAsked === true;
+    const t = (d.tally || {}) as Record<string, unknown>;
+    const num = (x: unknown) =>
+      typeof x === "number" && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0;
+    const w = (t.wrong || {}) as Record<string, unknown>;
+    f.tally = {
+      since: isStr(t.since) ? t.since : "",
+      read: num(t.read),
+      withModel: num(t.withModel),
+      found: num(t.found),
+      added: num(t.added),
+      skipped: num(t.skipped),
+      wrong: { date: num(w.date), name: num(w.name), notReal: num(w.notReal) },
+      missed: num(t.missed),
+      removed: num(t.removed),
+      failed: num(t.failed),
+    };
     const h = d.headsUp as { on?: unknown; at?: unknown } | undefined;
     f.headsUp = {
       on: h?.on === true,
@@ -265,18 +317,65 @@ export function keep(f: Family, proposalId: string, now = new Date().toISOString
     ...f,
     things: [...f.things, thing],
     proposals: f.proposals.filter((x) => x.id !== proposalId),
+    tally: { ...f.tally, added: f.tally.added + 1 },
   };
 }
 
-/** Skip: not wanted, and not offered again. */
-export function skip(f: Family, proposalId: string): Family {
+/** Skip: not wanted, and not offered again. With a reason, it's counted as wrong ("Was this right?"). */
+export function skip(f: Family, proposalId: string, wrong?: Wrong): Family {
   const p = f.proposals.find((x) => x.id === proposalId);
   if (!p) return f;
+  const tally = wrong
+    ? { ...f.tally, wrong: { ...f.tally.wrong, [wrong]: f.tally.wrong[wrong] + 1 } }
+    : { ...f.tally, skipped: f.tally.skipped + 1 };
   return {
     ...f,
     proposals: f.proposals.filter((x) => x.id !== proposalId),
     skipped: [...f.skipped, fingerprint(p.found)].slice(-500),
+    tally,
   };
+}
+
+/** A message read: whether Apple's model read it, how many things it had, or that it couldn't be read. */
+export function noteRead(
+  f: Family,
+  r: { usedModel: boolean; found: number; failed?: boolean },
+  today = "",
+): Family {
+  const t = f.tally;
+  return {
+    ...f,
+    tally: {
+      ...t,
+      since: t.since || today,
+      read: t.read + (r.failed ? 0 : 1),
+      withModel: t.withModel + (r.usedModel && !r.failed ? 1 : 0),
+      found: t.found + (r.failed ? 0 : r.found),
+      failed: t.failed + (r.failed ? 1 : 0),
+    },
+  };
+}
+
+export function noteMissed(f: Family): Family {
+  return { ...f, tally: { ...f.tally, missed: f.tally.missed + 1 } };
+}
+
+/** "How it's going", to share: numbers only. */
+export function tallyText(t: Tally, version = ""): string {
+  const lines = [
+    `NeuralConnexions${version ? ` ${version}` : ""}: how it's going${t.since ? ` since ${t.since}` : ""}`,
+    `Messages read: ${t.read} (with Apple's model: ${t.withModel})`,
+    `Couldn't be read: ${t.failed}`,
+    `Things found: ${t.found}`,
+    `Added: ${t.added}`,
+    `Skipped: ${t.skipped}`,
+    `Wrong date: ${t.wrong.date}`,
+    `Wrong name: ${t.wrong.name}`,
+    `Not a real thing: ${t.wrong.notReal}`,
+    `Something missed: ${t.missed}`,
+    `Added, then removed: ${t.removed}`,
+  ];
+  return lines.join("\n");
 }
 
 export function updateThing(f: Family, id: string, change: Partial<Omit<Thing, "id">>): Family {
@@ -284,7 +383,12 @@ export function updateThing(f: Family, id: string, change: Partial<Omit<Thing, "
 }
 
 export function removeThing(f: Family, id: string): Family {
-  return { ...f, things: f.things.filter((t) => t.id !== id) };
+  if (!f.things.some((t) => t.id === id)) return f;
+  return {
+    ...f,
+    things: f.things.filter((t) => t.id !== id),
+    tally: { ...f.tally, removed: f.tally.removed + 1 },
+  };
 }
 
 export function addChild(f: Family, name: string): Family {

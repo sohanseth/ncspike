@@ -63,6 +63,8 @@ import {
   keep,
   later,
   loadFamily,
+  noteMissed,
+  noteRead,
   propose,
   removeChild,
   removeThing,
@@ -70,6 +72,7 @@ import {
   saveFamily,
   setProposalChild,
   skip,
+  tallyText,
   tidy,
   toDo,
   updateThing,
@@ -79,6 +82,7 @@ import {
   type Family,
   type Source,
   type Thing,
+  type Wrong,
 } from "@/lib/family/store";
 
 export const Route = createFileRoute("/family")({
@@ -207,6 +211,12 @@ function ChildPicker({
 }
 
 // ------------------------------------------------------------------------------------------------ check what I found
+const WRONG_WORDS: [Wrong, string][] = [
+  ["date", "Wrong date"],
+  ["name", "Wrong name"],
+  ["notReal", "Not a real thing"],
+];
+
 function CheckFound({
   family,
   onAdd,
@@ -215,9 +225,10 @@ function CheckFound({
 }: {
   family: Family;
   onAdd: (id: string) => void;
-  onSkip: (id: string) => void;
+  onSkip: (id: string, wrong?: Wrong) => void;
   onChild: (id: string, childId: string) => void;
 }) {
+  const [asking, setAsking] = useState("");
   const ps = family.proposals;
   if (!ps.length) return null;
   return (
@@ -264,6 +275,36 @@ function CheckFound({
                 Skip
               </Button>
             </div>
+            {asking === p.id ? (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  What's wrong with it? It's skipped either way.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {WRONG_WORDS.map(([w, label]) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => {
+                        setAsking("");
+                        onSkip(p.id, w);
+                      }}
+                      className="min-h-9 rounded-full border border-border px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAsking(p.id)}
+                className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+              >
+                Something wrong?
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -454,7 +495,13 @@ function Welcome({ onDone }: { onDone: (names: string[]) => void }) {
           dates, deadlines and days off in it. You check each one before it's added.
         </p>
         <p className="text-sm text-muted-foreground">
-          Everything stays on this phone. No account, and nothing is sent anywhere.
+          Everything stays on this phone. No account, and nothing is sent anywhere.{" "}
+          <Link
+            to="/family/privacy"
+            className="font-medium text-[var(--brand-ink)] underline underline-offset-4"
+          >
+            How your data is kept
+          </Link>
         </p>
       </div>
       <div className="space-y-3">
@@ -753,6 +800,7 @@ function SettingsSheet({
   modelLine,
   canHeadsUp,
   onHeadsUp,
+  version,
   onAddChild,
   onRename,
   onRemoveChild,
@@ -764,6 +812,7 @@ function SettingsSheet({
   modelLine: string;
   canHeadsUp: boolean;
   onHeadsUp: (on: boolean, at?: string) => void;
+  version: string;
   onAddChild: (name: string) => void;
   onRename: (id: string, name: string) => void;
   onRemoveChild: (id: string) => void;
@@ -862,10 +911,18 @@ function SettingsSheet({
             </section>
           )}
 
+          <HowItsGoing family={family} version={version} />
+
           <section className="space-y-2">
             <h3 className="font-medium">Your data</h3>
             <p className="text-sm text-muted-foreground">
-              Your week is kept only on this phone. Deleting the app deletes it too.
+              Your week is kept only on this phone. Deleting the app deletes it too.{" "}
+              <Link
+                to="/family/privacy"
+                className="font-medium text-[var(--brand-ink)] underline underline-offset-4"
+              >
+                How your data is kept
+              </Link>
             </p>
             <Button
               variant="outline"
@@ -924,6 +981,46 @@ function SettingsSheet({
   );
 }
 
+/** "Was this right?" as numbers, which the parent can send to whoever invited them to test. */
+function HowItsGoing({ family, version }: { family: Family; version: string }) {
+  const t = family.tally;
+  if (!t.read && !t.failed) return null;
+  const wrong = t.wrong.date + t.wrong.name + t.wrong.notReal;
+  async function share() {
+    const text = tallyText(t, version);
+    try {
+      if (navigator.share) {
+        await navigator.share({ text });
+        return;
+      }
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") return; // closed the share sheet
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Copied. Paste it into a message to send it.");
+    } catch {
+      toast.error("Couldn't copy it on this phone.");
+    }
+  }
+  return (
+    <section className="space-y-2">
+      <h3 className="font-medium">How it's going</h3>
+      <p className="text-sm text-muted-foreground">
+        {t.read} {t.read === 1 ? "message" : "messages"} read, {t.found} things found: {t.added}{" "}
+        added, {t.skipped} skipped, {wrong} wrong, {t.missed} missed.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        Just these numbers: no names, messages or what was found. They're sent only if you share
+        them.
+      </p>
+      <Button variant="outline" className="h-11 w-full" onClick={() => void share()}>
+        Share these numbers
+      </Button>
+    </section>
+  );
+}
+
 const HEADS_UP_TIMES = [
   "17:00",
   "17:30",
@@ -979,6 +1076,7 @@ function FamilyPage() {
   const [settings, setSettings] = useState(false);
   const [open, setOpen] = useState<Thing | null>(null);
   const [own, setOwn] = useState<FamilyPlugins>({});
+  const [version, setVersion] = useState("");
   const reading = useRef(false);
   const latest = useRef<Family | null>(null);
 
@@ -1001,8 +1099,15 @@ function FamilyPage() {
       const p = await nativePlugins();
       const m = await appleModel(p);
       const fp = await familyPlugins();
+      const v = native
+        ? await import("@capacitor/app")
+            .then(({ App }) => App.getInfo())
+            .then((i) => `${i.version} (${i.build})`)
+            .catch(() => "")
+        : "";
       if (!alive) return;
       setOwn(fp);
+      setVersion(v);
       setOnPhone(native);
       setPlugins(p);
       setModel({ call: m.model, reason: m.reason });
@@ -1026,6 +1131,7 @@ function FamilyPage() {
   const offer = useCallback(
     (r: ReadOne, source: Source, quiet = false): boolean => {
       if (r.error) {
+        change((f) => noteRead(f, { usedModel: false, found: 0, failed: true }, todayHere()));
         toast.error(r.error);
         return false;
       }
@@ -1035,17 +1141,29 @@ function FamilyPage() {
         const p = propose(f, r.items, source);
         offered = p.offered;
         already = p.already;
-        return p.family;
+        return noteRead(p.family, { usedModel: r.usedModel, found: r.items.length }, todayHere());
       });
+      // "Was this right?" for the whole message: a quick way to say the phone missed something.
+      const missed = {
+        label: "Missed something?",
+        onClick: () => {
+          change(noteMissed);
+          toast("Thanks. Noted on this phone.");
+        },
+      };
       if (offered)
         toast.success(
           offered === 1 ? "Found 1 thing to check" : `Found ${offered} things to check`,
+          {
+            action: missed,
+          },
         );
       else if (!quiet)
         toast(
           already
             ? "You've already got everything in that one"
             : "Nothing with a date or a deadline in that one",
+          already ? undefined : { action: missed },
         );
       return true;
     },
@@ -1191,7 +1309,7 @@ function FamilyPage() {
             <CheckFound
               family={family}
               onAdd={(id) => change((f) => keep(f, id))}
-              onSkip={(id) => change((f) => skip(f, id))}
+              onSkip={(id, wrong) => change((f) => skip(f, id, wrong))}
               onChild={(id, childId) => change((f) => setProposalChild(f, id, childId))}
             />
             {own.HeadsUp &&
@@ -1270,6 +1388,7 @@ function FamilyPage() {
         family={family}
         modelLine={modelLine}
         canHeadsUp={!!own.HeadsUp}
+        version={version}
         onHeadsUp={(on, at) => void setHeadsUp(on, at)}
         onAddChild={(n) => change((f) => addChild(f, n))}
         onRename={(id, n) => change((f) => renameChild(f, id, n))}

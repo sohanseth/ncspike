@@ -5,15 +5,19 @@ import { findInMessage, type Found } from "@/lib/reader/family-engine";
 import {
   FAMILY_KEY,
   addChild,
+  removeThing,
   emptyFamily,
   keep,
   later,
   loadFamily,
+  noteMissed,
+  noteRead,
   propose,
   removeChild,
   saveFamily,
   skip,
   startMinutes,
+  tallyText,
   tidy,
   toDo,
   tomorrowsList,
@@ -209,4 +213,40 @@ test("times sort as times", () => {
   assert.equal(startMinutes("3.15-4.15pm"), 15 * 60 + 15);
   assert.equal(startMinutes("after school"), null);
   assert.equal(startMinutes("12pm"), 12 * 60);
+});
+
+test("was this right: numbers only, kept on the phone and shareable", async () => {
+  const kv = memory();
+  let f = addChild(emptyFamily(), "Ella");
+  const items = await found(
+    "Year 3 will visit the Science Centre on Thursday 7th January. Please pay £9.50 on ParentPay by Tuesday 5th January. Rainbows meets every Wednesday at 5.30pm.",
+    ["Ella"],
+  );
+  f = noteRead(propose(f, items, "paste").family, { usedModel: true, found: items.length }, TODAY);
+  f = noteRead(f, { usedModel: false, found: 0, failed: true }, TODAY);
+  const [a, b, c] = f.proposals.map((p) => p.id);
+  f = keep(f, a);
+  f = skip(f, b, "date");
+  f = skip(f, c);
+  f = noteMissed(f);
+  f = removeThing(f, f.things[0].id);
+  assert.deepEqual(f.tally, {
+    since: TODAY,
+    read: 1,
+    withModel: 1,
+    found: 3,
+    added: 1,
+    skipped: 1,
+    wrong: { date: 1, name: 0, notReal: 0 },
+    missed: 1,
+    removed: 1,
+    failed: 1,
+  });
+  saveFamily(f, kv);
+  assert.deepEqual(loadFamily(kv).tally, f.tally);
+  const text = tallyText(f.tally, "1.0 (2)");
+  assert.match(text, /^NeuralConnexions 1\.0 \(2\): how it's going since 2027-01-04/);
+  assert.match(text, /Wrong date: 1/);
+  // Nothing from the messages: no names, titles or words.
+  assert.doesNotMatch(text, /Ella|Science|ParentPay|Rainbows|£/);
 });

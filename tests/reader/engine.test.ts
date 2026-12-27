@@ -262,3 +262,14 @@ test("the end of a month, or of the week", async () => {
   assert.ok(f, JSON.stringify(r.items));
   assert.equal(f.date, "2027-02-28");
 });
+
+test("an instruction before a deadline isn't its name", async () => {
+  const r = await findInMessage(
+    "The swimming gala is on Wednesday 6th January, 5-6pm at the leisure centre. Please bring goggles. Ticket money is due by Tuesday 5th January.",
+    { today: "2027-01-04" },
+  );
+  const f = r.items.find((i) => i.type === "forward");
+  assert.ok(f, JSON.stringify(r.items));
+  assert.equal(f.title, "Ticket money");
+  assert.equal(f.date, "2027-01-05");
+});

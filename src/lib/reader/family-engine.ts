@@ -1131,7 +1131,10 @@ export function rulesFind(text: string, today = ""): Raw[] {
     sents.forEach((sn, i) => {
       const prev = i > 0 ? sents[i - 1] : "";
       let heading =
-        /^[A-Z][\w' -]{2,30}\.$/.test(prev) && prev.split(/\s+/).length <= 6 && !DAY_MON.test(prev)
+        /^[A-Z][\w' -]{2,30}\.$/.test(prev) &&
+        prev.split(/\s+/).length <= 6 &&
+        !DAY_MON.test(prev) &&
+        !/^(?:please|bring|remember|don'?t|do not|send|return|pay|wear|pack)\b/i.test(prev) // an instruction isn't a heading
           ? prev.replace(/\.$/, "")
           : "";
       const label = LINE_LABEL.exec(sn);
