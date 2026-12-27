@@ -59,6 +59,7 @@ import {
 import {
   addChild,
   addDays,
+  changeThing,
   emptyFamily,
   keep,
   later,
@@ -175,10 +176,12 @@ function ChildPicker({
   children,
   value,
   onChange,
+  label = "Who it's for",
 }: {
   children: Child[];
   value: string;
   onChange: (id: string) => void;
+  label?: string;
 }) {
   if (!children.length) return null;
   const options = [
@@ -186,7 +189,7 @@ function ChildPicker({
     { id: "", name: "Everyone", colour: null },
   ];
   return (
-    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Who it's for">
+    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={label}>
       {options.map((o) => {
         const on = value === o.id;
         return (
@@ -278,7 +281,8 @@ function CheckFound({
             {asking === p.id ? (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">
-                  What's wrong with it? It's skipped either way.
+                  What's wrong with it? It's skipped either way. To keep it with the right details,
+                  Add it, then tap it in your week to change them.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {WRONG_WORDS.map(([w, label]) => (
@@ -621,6 +625,7 @@ function ThingSheet({
   calendar,
   onClose,
   onChange,
+  onFix,
   onRemove,
 }: {
   thing: Thing | null;
@@ -629,9 +634,13 @@ function ThingSheet({
   calendar?: FamilyCalendarPlugin;
   onClose: () => void;
   onChange: (id: string, change: Partial<Thing>) => void;
+  onFix: (id: string, change: Partial<Pick<Thing, "title" | "date" | "time" | "bring">>) => void;
   onRemove: (id: string) => void;
 }) {
   const t = thing ? family.things.find((x) => x.id === thing.id) || null : null;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({ title: "", date: "", time: "", bring: "" });
+  useEffect(() => setEditing(false), [thing?.id]);
   const [checking, setChecking] = useState(false);
   const [clash, setClash] = useState<{ ev: CalendarEvent; found: Clash[] } | null>(null);
   const ev = t && calendar ? calendarEventFor(t, family, today) : null;
@@ -694,7 +703,92 @@ function ThingSheet({
               </SheetDescription>
             </SheetHeader>
             <div className="mt-4 space-y-4">
-              {t.bring && <p>Bring {t.bring}</p>}
+              {editing ? (
+                <form
+                  className="space-y-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onFix(t.id, {
+                      title: draft.title,
+                      time: draft.time.trim(),
+                      bring: draft.bring.trim(),
+                      ...(t.type !== "weekly" && draft.date ? { date: draft.date } : {}),
+                    });
+                    setEditing(false);
+                  }}
+                >
+                  <label className="block space-y-1 text-sm font-medium">
+                    <span>Name</span>
+                    <Input
+                      value={draft.title}
+                      onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                      className="h-11 text-base font-normal"
+                    />
+                  </label>
+                  {t.type !== "weekly" && (
+                    <label className="block space-y-1 text-sm font-medium">
+                      <span>{t.type === "forward" ? "Due" : "Date"}</span>
+                      <Input
+                        type="date"
+                        value={draft.date}
+                        onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                        className="h-11 text-base font-normal"
+                      />
+                    </label>
+                  )}
+                  {t.type !== "closure" && t.type !== "forward" && (
+                    <label className="block space-y-1 text-sm font-medium">
+                      <span>Time</span>
+                      <Input
+                        value={draft.time}
+                        placeholder="Such as 3.30pm or 2-4pm"
+                        onChange={(e) => setDraft({ ...draft, time: e.target.value })}
+                        className="h-11 text-base font-normal"
+                      />
+                    </label>
+                  )}
+                  <label className="block space-y-1 text-sm font-medium">
+                    <span>What to bring</span>
+                    <Input
+                      value={draft.bring}
+                      onChange={(e) => setDraft({ ...draft, bring: e.target.value })}
+                      className="h-11 text-base font-normal"
+                    />
+                  </label>
+                  {t.inCalendarAt && (
+                    <p className="text-sm text-muted-foreground">
+                      Your calendar keeps what was added before: change it there too.
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <Button type="submit" className="h-11 flex-1 text-base">
+                      Save
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 flex-1 text-base"
+                      onClick={() => setEditing(false)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  {t.bring && <p>Bring {t.bring}</p>}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft({ title: t.title, date: t.date, time: t.time, bring: t.bring });
+                      setEditing(true);
+                    }}
+                    className="text-sm font-medium text-[var(--brand-ink)] underline underline-offset-4"
+                  >
+                    Change the details
+                  </button>
+                </>
+              )}
               <div className="space-y-1">
                 <h3 className="text-sm font-medium">From the message</h3>
                 <blockquote className="border-l-2 border-border pl-3 text-sm text-muted-foreground">
@@ -801,6 +895,7 @@ function SettingsSheet({
   canHeadsUp,
   onHeadsUp,
   version,
+  showLabs,
   onAddChild,
   onRename,
   onRemoveChild,
@@ -813,6 +908,7 @@ function SettingsSheet({
   canHeadsUp: boolean;
   onHeadsUp: (on: boolean, at?: string) => void;
   version: string;
+  showLabs: boolean;
   onAddChild: (name: string) => void;
   onRename: (id: string, name: string) => void;
   onRemoveChild: (id: string) => void;
@@ -933,27 +1029,29 @@ function SettingsSheet({
             </Button>
           </section>
 
-          <section className="space-y-2">
-            <h3 className="font-medium">Labs</h3>
-            <p className="text-sm text-muted-foreground">
-              The earlier NeuralConnexions app, and a check of how well the phone reads messages.
-              These need an account.
-            </p>
-            <div className="flex flex-col gap-1 text-sm">
-              <Link
-                to="/workspace"
-                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
-              >
-                Open the earlier app
-              </Link>
-              <Link
-                to="/workspace/reader"
-                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
-              >
-                Check the message reader
-              </Link>
-            </div>
-          </section>
+          {showLabs && (
+            <section className="space-y-2">
+              <h3 className="font-medium">Labs</h3>
+              <p className="text-sm text-muted-foreground">
+                The earlier NeuralConnexions app, and a check of how well the phone reads messages.
+                These need an account.
+              </p>
+              <div className="flex flex-col gap-1 text-sm">
+                <Link
+                  to="/workspace"
+                  className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
+                >
+                  Open the earlier app
+                </Link>
+                <Link
+                  to="/workspace/reader"
+                  className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
+                >
+                  Check the message reader
+                </Link>
+              </div>
+            </section>
+          )}
         </div>
 
         <AlertDialog open={confirm} onOpenChange={setConfirm}>
@@ -1077,6 +1175,8 @@ function FamilyPage() {
   const [open, setOpen] = useState<Thing | null>(null);
   const [own, setOwn] = useState<FamilyPlugins>({});
   const [version, setVersion] = useState("");
+  const [signedIn, setSignedIn] = useState(false);
+  const [who, setWho] = useState(""); // whose week is shown: "" for everyone
   const reading = useRef(false);
   const latest = useRef<Family | null>(null);
 
@@ -1105,9 +1205,15 @@ function FamilyPage() {
             .then((i) => `${i.version} (${i.build})`)
             .catch(() => "")
         : "";
+      // Labs (the earlier app) shows only to someone already signed in to it: testers and reviewers don't need it.
+      const session = await import("@/integrations/supabase/client")
+        .then(({ supabase }) => supabase.auth.getSession())
+        .then(({ data }) => !!data.session)
+        .catch(() => false);
       if (!alive) return;
       setOwn(fp);
       setVersion(v);
+      setSignedIn(session);
       setOnPhone(native);
       setPlugins(p);
       setModel({ call: m.model, reason: m.reason });
@@ -1270,7 +1376,12 @@ function FamilyPage() {
   }
 
   const childOf = (t: { childId: string }) => family.children.find((c) => c.id === t.childId);
-  const todo = toDo(family);
+  // One child's week: their things and the whole family's.
+  const shown =
+    who && family.children.some((c) => c.id === who)
+      ? { ...family, things: family.things.filter((t) => t.childId === who || t.childId === "") }
+      : family;
+  const todo = toDo(shown);
   const modelLine = !model
     ? "Checking this phone…"
     : model.call
@@ -1332,6 +1443,14 @@ function FamilyPage() {
                 </p>
               </section>
             )}
+            {family.children.length > 1 && family.things.length > 0 && (
+              <ChildPicker
+                children={family.children}
+                value={who}
+                onChange={setWho}
+                label="Whose week to show"
+              />
+            )}
             <ToDo
               items={todo}
               childOf={childOf}
@@ -1348,9 +1467,9 @@ function FamilyPage() {
               }}
             />
             {family.things.length > 0 && (
-              <Week family={family} today={today} childOf={childOf} onOpen={setOpen} />
+              <Week family={shown} today={today} childOf={childOf} onOpen={setOpen} />
             )}
-            <Later items={later(family, today)} childOf={childOf} onOpen={setOpen} />
+            <Later items={later(shown, today)} childOf={childOf} onOpen={setOpen} />
           </div>
         )}
       </div>
@@ -1380,6 +1499,10 @@ function FamilyPage() {
         calendar={own.FamilyCalendar}
         onClose={() => setOpen(null)}
         onChange={(id, c) => change((f) => updateThing(f, id, c))}
+        onFix={(id, c) => {
+          change((f) => changeThing(f, id, c));
+          toast.success("Changed");
+        }}
         onRemove={(id) => change((f) => removeThing(f, id))}
       />
       <SettingsSheet
@@ -1389,6 +1512,7 @@ function FamilyPage() {
         modelLine={modelLine}
         canHeadsUp={!!own.HeadsUp}
         version={version}
+        showLabs={signedIn}
         onHeadsUp={(on, at) => void setHeadsUp(on, at)}
         onAddChild={(n) => change((f) => addChild(f, n))}
         onRename={(id, n) => change((f) => renameChild(f, id, n))}

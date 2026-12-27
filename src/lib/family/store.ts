@@ -67,6 +67,7 @@ export interface Tally {
   added: number;
   skipped: number; // skipped without saying anything was wrong
   wrong: Record<Wrong, number>;
+  fixed: { date: number; name: number }; // added, then its date or name changed by the parent
   missed: number; // "I missed something" after a message was read
   removed: number; // added, then taken off the week
   failed: number; // messages or photos that couldn't be read
@@ -81,6 +82,7 @@ export function emptyTally(since = ""): Tally {
     added: 0,
     skipped: 0,
     wrong: { date: 0, name: 0, notReal: 0 },
+    fixed: { date: 0, name: 0 },
     missed: 0,
     removed: 0,
     failed: 0,
@@ -197,6 +199,10 @@ export function loadFamily(kv: KeyValue | null = storage()): Family {
       added: num(t.added),
       skipped: num(t.skipped),
       wrong: { date: num(w.date), name: num(w.name), notReal: num(w.notReal) },
+      fixed: {
+        date: num((t.fixed as Record<string, unknown> | undefined)?.date),
+        name: num((t.fixed as Record<string, unknown> | undefined)?.name),
+      },
       missed: num(t.missed),
       removed: num(t.removed),
       failed: num(t.failed),
@@ -372,6 +378,8 @@ export function tallyText(t: Tally, version = ""): string {
     `Wrong date: ${t.wrong.date}`,
     `Wrong name: ${t.wrong.name}`,
     `Not a real thing: ${t.wrong.notReal}`,
+    `Date changed after adding: ${t.fixed.date}`,
+    `Name changed after adding: ${t.fixed.name}`,
     `Something missed: ${t.missed}`,
     `Added, then removed: ${t.removed}`,
   ];
@@ -380,6 +388,33 @@ export function tallyText(t: Tally, version = ""): string {
 
 export function updateThing(f: Family, id: string, change: Partial<Omit<Thing, "id">>): Family {
   return { ...f, things: f.things.map((t) => (t.id === id ? { ...t, ...change } : t)) };
+}
+
+/** The parent changes what was found: its name, date, time or what to bring. A changed date or name is counted
+ *  ("Was this right?"), and the thing as it was found isn't offered again if the same message comes back. */
+export function changeThing(
+  f: Family,
+  id: string,
+  change: Partial<Pick<Thing, "title" | "date" | "endDate" | "time" | "bring">>,
+): Family {
+  const t = f.things.find((x) => x.id === id);
+  if (!t) return f;
+  const next: Thing = { ...t, ...change, title: (change.title ?? t.title).trim() || t.title };
+  if (next.endDate && next.endDate < next.date) next.endDate = "";
+  const datesMoved = next.date !== t.date;
+  const renamed = next.title !== t.title;
+  return {
+    ...f,
+    things: f.things.map((x) => (x.id === id ? next : x)),
+    skipped: datesMoved || renamed ? [...f.skipped, fingerprint(t)].slice(-500) : f.skipped,
+    tally: {
+      ...f.tally,
+      fixed: {
+        date: f.tally.fixed.date + (datesMoved ? 1 : 0),
+        name: f.tally.fixed.name + (renamed ? 1 : 0),
+      },
+    },
+  };
 }
 
 export function removeThing(f: Family, id: string): Family {

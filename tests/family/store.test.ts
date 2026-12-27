@@ -5,6 +5,7 @@ import { findInMessage, type Found } from "@/lib/reader/family-engine";
 import {
   FAMILY_KEY,
   addChild,
+  changeThing,
   removeThing,
   emptyFamily,
   keep,
@@ -238,6 +239,7 @@ test("was this right: numbers only, kept on the phone and shareable", async () =
     added: 1,
     skipped: 1,
     wrong: { date: 1, name: 0, notReal: 0 },
+    fixed: { date: 0, name: 0 },
     missed: 1,
     removed: 1,
     failed: 1,
@@ -249,4 +251,24 @@ test("was this right: numbers only, kept on the phone and shareable", async () =
   assert.match(text, /Wrong date: 1/);
   // Nothing from the messages: no names, titles or words.
   assert.doesNotMatch(text, /Ella|Science|ParentPay|Rainbows|£/);
+});
+
+test("changing what was found: counted, and the old version isn't offered again", async () => {
+  let f = addChild(emptyFamily(), "Ella");
+  const items = await found(
+    "The swimming gala is on Wednesday 6th January, 5-6pm. Please bring goggles.",
+    ["Ella"],
+  );
+  f = propose(f, items, "paste").family;
+  f = keep(f, f.proposals[0].id);
+  const id = f.things[0].id;
+  f = changeThing(f, id, { date: "2027-01-07", time: "4-5pm" });
+  assert.equal(f.things[0].date, "2027-01-07");
+  assert.equal(f.things[0].time, "4-5pm");
+  assert.deepEqual(f.tally.fixed, { date: 1, name: 0 });
+  assert.equal(propose(f, items, "paste").offered, 0);
+  f = changeThing(f, id, { title: "  " }); // an empty name keeps the old one
+  assert.equal(f.things[0].title, items[0].title);
+  f = changeThing(f, id, { title: "Swimming gala (Ella)" });
+  assert.deepEqual(f.tally.fixed, { date: 1, name: 1 });
 });
