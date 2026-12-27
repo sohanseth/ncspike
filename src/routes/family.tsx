@@ -11,9 +11,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Camera, ClipboardPaste, Plus, Settings, X } from "lucide-react";
+import { CalendarPlus, Camera, ClipboardPaste, Plus, Settings, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Sheet,
@@ -45,7 +46,19 @@ import {
   type ReadOne,
 } from "@/lib/reader/phone-reader";
 import {
+  calendarEventFor,
+  clashesFor,
+  clock,
+  familyPlugins,
+  syncHeadsUps,
+  type CalendarEvent,
+  type Clash,
+  type FamilyCalendarPlugin,
+  type FamilyPlugins,
+} from "@/lib/family/native";
+import {
   addChild,
+  addDays,
   emptyFamily,
   keep,
   later,
@@ -557,17 +570,67 @@ function AddSheet({
 function ThingSheet({
   thing,
   family,
+  today,
+  calendar,
   onClose,
   onChange,
   onRemove,
 }: {
   thing: Thing | null;
   family: Family;
+  today: string;
+  calendar?: FamilyCalendarPlugin;
   onClose: () => void;
   onChange: (id: string, change: Partial<Thing>) => void;
   onRemove: (id: string) => void;
 }) {
   const t = thing ? family.things.find((x) => x.id === thing.id) || null : null;
+  const [checking, setChecking] = useState(false);
+  const [clash, setClash] = useState<{ ev: CalendarEvent; found: Clash[] } | null>(null);
+  const ev = t && calendar ? calendarEventFor(t, family, today) : null;
+
+  /** The phone's New Event screen, filled in; it's added only if the parent taps Add there. */
+  async function openEditor(e: CalendarEvent, id: string) {
+    if (!calendar) return;
+    try {
+      const { saved } = await calendar.add(e);
+      if (saved) {
+        onChange(id, { inCalendarAt: new Date().toISOString() });
+        toast.success("Added to your calendar");
+      }
+    } catch {
+      toast.error("The calendar couldn't be opened. Try again.");
+    }
+  }
+
+  /** First, what's already on then: in the calendar (if the parent lets the app look) and in the family's week. */
+  async function addToCalendar() {
+    if (!t || !ev || !calendar) return;
+    setChecking(true);
+    try {
+      let seen: Clash[] = [];
+      if (!ev.allDay) {
+        let access = (await calendar.status()).status;
+        if (access === "notAsked") access = (await calendar.requestRead()).status;
+        const day = ev.start.slice(0, 10);
+        const { events } =
+          access === "full"
+            ? await calendar.eventsBetween({
+                start: `${day}T00:00`,
+                end: `${addDays(day, 1)}T00:00`,
+              })
+            : { events: [] };
+        seen = clashesFor(ev, t, family, events);
+      }
+      if (seen.length) setClash({ ev, found: seen });
+      else await openEditor(ev, t.id);
+    } catch {
+      await openEditor(ev, t.id); // the check is a help, not a gate
+    } finally {
+      setChecking(false);
+    }
+  }
+
   return (
     <Sheet open={!!t} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
@@ -602,6 +665,28 @@ function ThingSheet({
                 </div>
               )}
               <div className="flex flex-col gap-2 pt-2">
+                {ev && (
+                  <>
+                    <Button
+                      variant={t.type === "forward" ? "outline" : "default"}
+                      className="h-12 text-base"
+                      disabled={checking}
+                      onClick={() => void addToCalendar()}
+                    >
+                      <CalendarPlus className="mr-2 size-4" aria-hidden />
+                      {checking
+                        ? "Checking your calendar…"
+                        : t.inCalendarAt
+                          ? "Add to calendar again"
+                          : "Add to calendar"}
+                    </Button>
+                    {t.inCalendarAt && (
+                      <p className="text-center text-sm text-muted-foreground">
+                        Added to your calendar on {shortDate(t.inCalendarAt.slice(0, 10))}
+                      </p>
+                    )}
+                  </>
+                )}
                 {t.type === "forward" && (
                   <Button
                     className="h-12 text-base"
@@ -627,6 +712,35 @@ function ThingSheet({
             </div>
           </>
         )}
+        <AlertDialog open={!!clash} onOpenChange={(o) => !o && setClash(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Already on then</AlertDialogTitle>
+              <AlertDialogDescription asChild>
+                <ul className="space-y-1 text-left">
+                  {clash?.found.map((c, i) => (
+                    <li key={i}>
+                      <span className="font-medium text-foreground">{c.title}</span>, {c.when}
+                      {c.from === "family" ? " (in your week)" : ""}
+                    </li>
+                  ))}
+                </ul>
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Don't add</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const c = clash;
+                  setClash(null);
+                  if (c && t) void openEditor(c.ev, t.id);
+                }}
+              >
+                Add anyway
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </SheetContent>
     </Sheet>
   );
@@ -637,6 +751,8 @@ function SettingsSheet({
   onOpenChange,
   family,
   modelLine,
+  canHeadsUp,
+  onHeadsUp,
   onAddChild,
   onRename,
   onRemoveChild,
@@ -646,6 +762,8 @@ function SettingsSheet({
   onOpenChange: (o: boolean) => void;
   family: Family;
   modelLine: string;
+  canHeadsUp: boolean;
+  onHeadsUp: (on: boolean, at?: string) => void;
   onAddChild: (name: string) => void;
   onRename: (id: string, name: string) => void;
   onRemoveChild: (id: string) => void;
@@ -707,6 +825,42 @@ function SettingsSheet({
               </Button>
             </form>
           </section>
+
+          {canHeadsUp && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-medium" id="headsup-label">
+                    Evening heads-up
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    The evening before, your phone tells you what's on and what to bring.
+                  </p>
+                </div>
+                <Switch
+                  aria-labelledby="headsup-label"
+                  checked={family.headsUp.on}
+                  onCheckedChange={(on) => onHeadsUp(on)}
+                />
+              </div>
+              {family.headsUp.on && (
+                <label className="flex items-center justify-between gap-4 text-sm">
+                  <span>At</span>
+                  <select
+                    value={family.headsUp.at}
+                    onChange={(e) => onHeadsUp(true, e.target.value)}
+                    className="h-11 rounded-md border border-input bg-background px-3 text-base"
+                  >
+                    {HEADS_UP_TIMES.map((at) => (
+                      <option key={at} value={at}>
+                        {clock(`2000-01-01T${at}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </section>
+          )}
 
           <section className="space-y-2">
             <h3 className="font-medium">Your data</h3>
@@ -770,6 +924,40 @@ function SettingsSheet({
   );
 }
 
+const HEADS_UP_TIMES = [
+  "17:00",
+  "17:30",
+  "18:00",
+  "18:30",
+  "19:00",
+  "19:30",
+  "20:00",
+  "20:30",
+  "21:00",
+];
+
+function HeadsUpOffer({ at, onYes, onNo }: { at: string; onYes: () => void; onNo: () => void }) {
+  return (
+    <section aria-labelledby="offer-heading" className="space-y-3 rounded-2xl bg-card p-4">
+      <h2 id="offer-heading" className="font-display text-lg">
+        A heads-up the evening before?
+      </h2>
+      <p className="text-foreground/80">
+        At {clock(`2000-01-01T${at}`)}, your phone can tell you what's on tomorrow and what to
+        bring. You can change the time in Settings.
+      </p>
+      <div className="flex gap-2">
+        <Button className="h-11 flex-1" onClick={onYes}>
+          Turn on
+        </Button>
+        <Button variant="outline" className="h-11 flex-1" onClick={onNo}>
+          Not now
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 // ------------------------------------------------------------------------------------------------ the page
 async function isNativeApp(): Promise<boolean> {
   try {
@@ -790,6 +978,7 @@ function FamilyPage() {
   const [adding, setAdding] = useState(false);
   const [settings, setSettings] = useState(false);
   const [open, setOpen] = useState<Thing | null>(null);
+  const [own, setOwn] = useState<FamilyPlugins>({});
   const reading = useRef(false);
   const latest = useRef<Family | null>(null);
 
@@ -811,7 +1000,9 @@ function FamilyPage() {
       const native = await isNativeApp();
       const p = await nativePlugins();
       const m = await appleModel(p);
+      const fp = await familyPlugins();
       if (!alive) return;
+      setOwn(fp);
       setOnPhone(native);
       setPlugins(p);
       setModel({ call: m.model, reason: m.reason });
@@ -889,6 +1080,39 @@ function FamilyPage() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [takeShared]);
+
+  // The phone's heads-ups follow the family's things: set again, a moment after each change.
+  useEffect(() => {
+    if (!own.HeadsUp || !family) return;
+    const f = family;
+    const timer = setTimeout(() => void syncHeadsUps(own.HeadsUp, f), 400);
+    return () => clearTimeout(timer);
+  }, [own.HeadsUp, family]);
+
+  async function setHeadsUp(on: boolean, at?: string) {
+    if (on && own.HeadsUp) {
+      let status = "denied";
+      try {
+        status = (await own.HeadsUp.status()).status;
+        if (status === "notAsked") status = (await own.HeadsUp.request()).status;
+      } catch {
+        /* treated as not allowed */
+      }
+      if (status !== "allowed") {
+        change((f) => ({ ...f, headsUpAsked: true }));
+        toast.error(
+          "Notifications are off for NeuralConnexions. Turn them on in the iPhone's Settings, then try again.",
+        );
+        return;
+      }
+    }
+    const next = change((f) => ({
+      ...f,
+      headsUp: { on, at: at ?? f.headsUp.at },
+      headsUpAsked: true,
+    }));
+    if (on && !at) toast.success(`Heads-ups on, at ${clock(`2000-01-01T${next.headsUp.at}`)}`);
+  }
 
   async function readPasted(text: string): Promise<boolean> {
     setBusy("text");
@@ -970,6 +1194,16 @@ function FamilyPage() {
               onSkip={(id) => change((f) => skip(f, id))}
               onChild={(id, childId) => change((f) => setProposalChild(f, id, childId))}
             />
+            {own.HeadsUp &&
+              family.things.length > 0 &&
+              !family.headsUpAsked &&
+              !family.headsUp.on && (
+                <HeadsUpOffer
+                  at={family.headsUp.at}
+                  onYes={() => void setHeadsUp(true)}
+                  onNo={() => change((f) => ({ ...f, headsUpAsked: true }))}
+                />
+              )}
             {!family.things.length && !family.proposals.length && (
               <section className="space-y-2 rounded-2xl bg-card p-5">
                 <h2 className="font-display text-lg">Add your first message</h2>
@@ -1024,6 +1258,8 @@ function FamilyPage() {
       <ThingSheet
         thing={open}
         family={family}
+        today={today}
+        calendar={own.FamilyCalendar}
         onClose={() => setOpen(null)}
         onChange={(id, c) => change((f) => updateThing(f, id, c))}
         onRemove={(id) => change((f) => removeThing(f, id))}
@@ -1033,6 +1269,8 @@ function FamilyPage() {
         onOpenChange={setSettings}
         family={family}
         modelLine={modelLine}
+        canHeadsUp={!!own.HeadsUp}
+        onHeadsUp={(on, at) => void setHeadsUp(on, at)}
         onAddChild={(n) => change((f) => addChild(f, n))}
         onRename={(id, n) => change((f) => renameChild(f, id, n))}
         onRemoveChild={(id) => change((f) => removeChild(f, id))}

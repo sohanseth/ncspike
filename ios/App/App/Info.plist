@@ -24,6 +24,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>NeuralConnexions looks at your calendar when you add something, to show you anything already on at that time. It only looks: nothing is kept or sent.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>NeuralConnexions adds what you choose to your calendar, and shows you anything already on at that time. Nothing is kept or sent.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>NeuralConnexions uses the camera when you photograph a letter to read on your phone, or a photo to add to a chat.</string>
 	<key>NSMicrophoneUsageDescription</key>

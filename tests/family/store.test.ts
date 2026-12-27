@@ -184,6 +184,7 @@ test("tidying keeps the phone's copy small", () => {
     source: "paste" as const,
     addedAt: "",
     doneAt,
+    inCalendarAt: "",
   });
   const f = {
     ...base,

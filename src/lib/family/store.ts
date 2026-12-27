@@ -41,6 +41,7 @@ export interface Thing {
   source: Source;
   addedAt: string;
   doneAt: string; // a deadline the parent has done
+  inCalendarAt: string; // when the parent added it to the phone's calendar
 }
 
 /** Something the reader found, waiting for Add or Skip. */
@@ -59,7 +60,8 @@ export interface Family {
   proposals: Proposal[];
   skipped: string[]; // fingerprints of what the parent skipped, so it isn't offered again
   setupDone: boolean;
-  headsUp: { on: boolean; at: string }; // the evening heads-up (step 4)
+  headsUp: { on: boolean; at: string }; // the evening heads-up
+  headsUpAsked: boolean; // offered once on the home screen, after the first thing is added
 }
 
 export interface KeyValue {
@@ -76,6 +78,7 @@ export function emptyFamily(): Family {
     skipped: [],
     setupDone: false,
     headsUp: { on: false, at: "19:00" },
+    headsUpAsked: false,
   };
 }
 
@@ -117,6 +120,7 @@ function cleanThing(x: Record<string, unknown>): Thing | null {
     source: (["paste", "photo", "shared"].includes(s("source")) ? s("source") : "paste") as Source,
     addedAt: s("addedAt"),
     doneAt: s("doneAt"),
+    inCalendarAt: s("inCalendarAt"),
   };
 }
 
@@ -144,6 +148,7 @@ export function loadFamily(kv: KeyValue | null = storage()): Family {
     );
     f.skipped = (Array.isArray(d.skipped) ? d.skipped : []).filter(isStr);
     f.setupDone = d.setupDone === true;
+    f.headsUpAsked = d.headsUpAsked === true;
     const h = d.headsUp as { on?: unknown; at?: unknown } | undefined;
     f.headsUp = {
       on: h?.on === true,
@@ -254,6 +259,7 @@ export function keep(f: Family, proposalId: string, now = new Date().toISOString
     source: p.source,
     addedAt: now,
     doneAt: "",
+    inCalendarAt: "",
   };
   return {
     ...f,
@@ -394,7 +400,10 @@ export function tomorrowsList(f: Family, today: string): { day: Day; lines: stri
   };
   const lines = [
     ...day.offs.map((t) => t.title),
-    ...day.due.map((t) => `Due: ${name(t)}`),
+    ...day.due.map((t) => {
+      const c = f.children.find((k) => k.id === t.childId);
+      return c ? `Due for ${c.name}: ${t.title}` : `Due: ${t.title}`;
+    }),
     ...day.things.map(
       (t) => `${name(t)}${t.time ? `, ${t.time}` : ""}${t.bring ? ` (bring ${t.bring})` : ""}`,
     ),

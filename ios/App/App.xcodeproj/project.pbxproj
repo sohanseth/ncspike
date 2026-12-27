@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		251E322230E0423B000552DE /* NCShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 251E321830E0423B000552DE /* NCShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2A7B3CBF81CD44EAE9F8F4F9 /* SharedInboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 988E9507CF109A571BE715A2 /* SharedInboxPlugin.swift */; };
+		CECEF3A3DAA7C041F01A1AE8 /* HeadsUpPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48115FAB0F05E863A8E924EC /* HeadsUpPlugin.swift */; };
+		BCDBFA58B39DA32104AD843C /* FamilyCalendarPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B035E08DE654B4A76FFBF3A3 /* FamilyCalendarPlugin.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -63,6 +65,8 @@
 		554979D5EA6D8781B8E34D88 /* FoundItemsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoundItemsPlugin.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		988E9507CF109A571BE715A2 /* SharedInboxPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedInboxPlugin.swift; sourceTree = "<group>"; };
+		48115FAB0F05E863A8E924EC /* HeadsUpPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadsUpPlugin.swift; sourceTree = "<group>"; };
+		B035E08DE654B4A76FFBF3A3 /* FamilyCalendarPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyCalendarPlugin.swift; sourceTree = "<group>"; };
 		BADB4DE9D13CA04171C9719A /* OnDeviceLLMPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnDeviceLLMPlugin.swift; sourceTree = "<group>"; };
 		EC599A02C99090F78C4B60D7 /* LetterTextPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LetterTextPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -141,6 +145,8 @@
 			isa = PBXGroup;
 			children = (
 				554979D5EA6D8781B8E34D88 /* FoundItemsPlugin.swift */,
+				48115FAB0F05E863A8E924EC /* HeadsUpPlugin.swift */,
+				B035E08DE654B4A76FFBF3A3 /* FamilyCalendarPlugin.swift */,
 				EC599A02C99090F78C4B60D7 /* LetterTextPlugin.swift */,
 				BADB4DE9D13CA04171C9719A /* OnDeviceLLMPlugin.swift */,
 				988E9507CF109A571BE715A2 /* SharedInboxPlugin.swift */,
@@ -277,6 +283,8 @@
 				E74DC3C2BC9EB7C6B275FD5D /* LetterTextPlugin.swift in Sources */,
 				B1B5D3F1AF5576FC9FB8B05A /* OnDeviceLLMPlugin.swift in Sources */,
 				2A7B3CBF81CD44EAE9F8F4F9 /* SharedInboxPlugin.swift in Sources */,
+				CECEF3A3DAA7C041F01A1AE8 /* HeadsUpPlugin.swift in Sources */,
+				BCDBFA58B39DA32104AD843C /* FamilyCalendarPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
