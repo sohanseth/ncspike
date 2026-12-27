@@ -556,6 +556,7 @@ export function sweepDates(
   const quoted = items.filter((it) => it.type === "weekly").map((it) => norm(it.quote)); // a repeat's own words aren't a date
   for (const sn of sentences(body)) {
     if (!(DAY_MON.test(sn) || MON_DAY.test(sn) || RELATIVE.test(sn))) continue;
+    if (NO_CHANGE.test(sn) && !timeIn(sn)) continue; // "Next week is unchanged" isn't an event
     if (quoted.some((q) => q.includes(norm(sn)))) continue;
     const pos = text.indexOf(sn.slice(0, 40));
     const ref = refDateFor(text, pos >= 0 ? pos : 0, today);
@@ -638,7 +639,13 @@ export function checkItems(
     const ref = refDateFor(text, pos >= 0 ? pos : 0, today);
     const ctx = contextOf(text, pos, quote); // preparation is often in the next sentence
     let when = String(r.when || "");
-    if (when && !r.rules && !norm(quote).includes(norm(when))) when = ""; // an invented "when": the quote's words instead
+    if (when && !r.rules && !norm(quote).includes(norm(when))) {
+      // An invented "when": the quote's words instead. Except a change of time whose "today" is in the sentence before,
+      // as the rules carry it ("…cancelled today. Please collect at 3:15 pm instead of 4:00 pm.").
+      const earlier = pos > 0 ? text.slice(Math.max(0, text.lastIndexOf("\n\n", pos)), pos) : "";
+      when =
+        TIME_CHANGE.test(quote) && TODAY_WORD.test(when) && TODAY_WORD.test(earlier) ? "today" : "";
+    }
     typ = settleType(typ, typ !== "weekly" ? `${when} ${quote}` : when || quote);
     if (typ === "forward") {
       // The deadline's own date, not another day the sentence names: "on Tuesday 15th Dec … £14 by this Friday".
@@ -723,6 +730,17 @@ const CLOSED = new RegExp(
   "i",
 );
 const OPENS = /\b(re-?opens?|back to school|returns? on|term starts?|starts? back)\b/i;
+// "Drama club is cancelled today", "pickup is at 3:15 pm today": today counts as a date when something changes or has
+// a time (a bare "thanks for coming today" doesn't).
+const TODAY_WORD = /\b(today|this (?:morning|afternoon|evening))\b/i;
+// A change of time with no date of its own: "collect at 3:15 pm instead of 4:00 pm". It takes the message's date.
+const TIME_CHANGE = new RegExp(
+  String.raw`\b(?:instead of|rather than|not|moved from|moved to|now at|changed to|was)\s+(?:the\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)\b`,
+  "i",
+);
+// "Next week is unchanged", "Football runs as normal": says nothing is happening.
+const NO_CHANGE =
+  /\b(unchanged|as (?:normal|usual)|no change|not affected|carr(?:y|ies) on as|continues? as)\b/i;
 const DEADLINE = /\b(by|no later than|deadline|before|due)\b/i;
 const ACTION =
   /\b(please|return|pay|book|complete|sign|send|rsvp|reply|respond|confirm|bring|order|register|apply|choose|fill in|sign up|request|requested|submit|let (?:me|us|the school) know|must be|should be|needs? to be|(?:is|are) due)\b|£\s?\d/i;
@@ -908,6 +926,12 @@ function eventPhrase(s: string): string {
  *  ("Maya's party"), in the message's own words. */
 function nameFor(sn: string, heading: string, forward: boolean, before = "", prev = ""): string {
   const clean = sn.replace(SALUTATION, "").replace(LEAD_TIME, "");
+  // "Please collect children at the main gate at 3:15 pm instead of 4:00 pm" -> "Collect from the main gate"
+  const pickup =
+    /\b(?:collect|pick up|pick-up|pickup|collection)\b.*?\b(?:at|from)\s+(?:the\s+)?((?:[\w'’-]+\s+){0,3}?(?:gate|door|entrance|office|hall|playground|reception|car park|pitch|field))\b/i.exec(
+      clean,
+    );
+  if (pickup && !forward) return `Collect from the ${pickup[1].toLowerCase()}`;
   if (forward) {
     const m =
       /\b(?:please\s+)?((?:return|pay|book|complete|sign|send in|send|rsvp|reply|respond|confirm|bring|order|register|apply|choose|fill in|sign up|submit|let (?:me|us|the school) know)\b.{0,80}?)\s+(?:by|no later than|before)\b/i.exec(
@@ -1066,7 +1090,12 @@ function closureName(sn: string, heading: string, prev = ""): string {
       ? `No ${who} ${what}`
       : `No ${what}`;
   }
-  const s = SUBJECT.exec(sn.replace(SALUTATION, "").replace(LEAD_TIME, ""));
+  const bare = sn.replace(SALUTATION, "").replace(LEAD_TIME, "");
+  const s =
+    SUBJECT.exec(bare) ||
+    /^(?:(?:the|our|your)\s+)?([A-Z][\w' -]{2,30}?)\s+(?=cancell?ed|called off|postponed)/i.exec(
+      bare,
+    ); // "Training cancelled this morning"
   const subj =
     s && !PRONOUN.test(s[1].trim()) && s[1].split(/\s+/).length <= 5
       ? s[1]
@@ -1134,7 +1163,8 @@ export function rulesFind(text: string, today = ""): Raw[] {
         /^[A-Z][\w' -]{2,30}\.$/.test(prev) &&
         prev.split(/\s+/).length <= 6 &&
         !DAY_MON.test(prev) &&
-        !/^(?:please|bring|remember|don'?t|do not|send|return|pay|wear|pack)\b/i.test(prev) // an instruction isn't a heading
+        !/^(?:please|bring|remember|don'?t|do not|send|return|pay|wear|pack)\b/i.test(prev) && // an instruction isn't a heading
+        !(TODAY_WORD.test(prev) && CLOSED.test(prev)) // nor is "Drama club is cancelled today.", an item of its own
           ? prev.replace(/\.$/, "")
           : "";
       const label = LINE_LABEL.exec(sn);
@@ -1148,7 +1178,16 @@ export function rulesFind(text: string, today = ""): Raw[] {
       );
       const single = names.size === 1 && ONE_DAY.test(sn);
       const ord = ref ? dayOrd(sn, ref) : "";
+      if (NO_CHANGE.test(sn) && !timeIn(sn)) return; // "Next week is unchanged."
+      const todayDated =
+        TODAY_WORD.test(sn) && (CLOSED.test(sn) || !!timeIn(sn) || TIME_CHANGE.test(sn));
+      const carried =
+        !todayDated && TIME_CHANGE.test(sn) && sents.slice(0, i).some((x) => TODAY_WORD.test(x))
+          ? "today"
+          : "";
       const dated =
+        todayDated ||
+        !!carried ||
         DAY_MON.test(sn) ||
         MON_DAY.test(sn) ||
         RELATIVE.test(sn) ||
@@ -1208,11 +1247,12 @@ export function rulesFind(text: string, today = ""): Raw[] {
           ? `${list[1]} ${list[2]}` // "on 9 and 10 December": from the first
           : explicit
             ? ""
-            : ord ||
+            : carried ||
+              ord ||
               BY_WEEKDAY.exec(sn)?.[0] ||
               THIS_WEEK_DAY.exec(sn)?.[0] ||
               ONE_DAY.exec(sn)?.[0] ||
-              "";
+              (todayDated ? "today" : "");
       out.push({
         type: closure ? "closure" : forward ? "forward" : "event",
         title: closure

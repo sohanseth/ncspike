@@ -1047,6 +1047,12 @@ function SettingsSheet({
               >
                 Check the message reader
               </Link>
+              <Link
+                to="/labs/offline-proof"
+                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
+              >
+                Offline proof (made-up data, no account needed)
+              </Link>
             </div>
           </section>
         </div>

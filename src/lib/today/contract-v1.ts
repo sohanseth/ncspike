@@ -5,6 +5,17 @@
  * (Today, Week, Activity, the correction sheet: Lovable). Screens read views and send intents; they never write the
  * store. Everything here is local to the phone: no field is sent anywhere. All data in FIXTURE_05 is made up.
  *
+ * Additions from review 05 (all additive, contract still "today/1"): AgendaRow.seriesId, TodayView.pageActions,
+ * the correction sheet's input rules, and fixture states for the review queue, deadlines, a stale calendar, a duplicate
+ * notice and a correction by the parent, a full Activity day and a week that reaches next Tuesday.
+ *
+ * Freshness rules (the views apply them; screens only show the result):
+ * - A connected source is "fresh" if it checked in within the last 2 hours, "stale" after that, "disconnected" when
+ *   its link is gone. Only fresh connected sources allow the "quiet" day ("Nothing has changed today").
+ * - Messages the parent adds are "manual": the app checks nothing itself, so it may only say "nothing you've added".
+ * - The calendar allows a busy line only when access is granted and it was read after the message was added and
+ *   within the last 30 minutes. A granted but older read is stale: say when it was read and claim nothing.
+ *
  * Times: every moment is given twice, as the phone's local wall time in `timeZone` and as UTC. A date with no time is
  * a LocalDate. "Today" is the local date in `timeZone`, never the server's.
  */
@@ -173,6 +184,7 @@ export interface OccurrenceView {
 // ------------------------------------------------------------------------------------------------ rows and history
 export interface AgendaRow {
   occurrenceId: string;
+  seriesId: string | null; // the weekly thing it belongs to: a change to one occurrence leaves the others alone
   revision: number;
   slot: WallTime;
   title: string;
@@ -245,9 +257,15 @@ interface ViewBase {
   simulated: boolean; // shows "Simulation · made-up data"
 }
 
+/** Page-level actions, outside any one occurrence. "+", You and the tabs are app chrome and always there. */
+export type PageAction =
+  | "add_message" // paste, share or photograph a message: every state but loading and error
+  | "open_connections"; // only when a connected source exists (a paired Mac); never offered to a phone-only parent
+
 export interface TodayView extends ViewBase {
   view: "today";
   dayState: DayState;
+  pageActions: PageAction[];
   sources: SourceHealth[];
   lead: OccurrenceView | null; // the decision card
   alsoUrgent: OccurrenceView[]; // NextUrgentRow, soonest decideBy first
@@ -259,7 +277,11 @@ export interface TodayView extends ViewBase {
 
 export interface WeekView extends ViewBase {
   view: "week";
-  days: { date: LocalDate; rows: AgendaRow[]; offs: { title: string; personLabel: string | null }[] }[];
+  days: {
+    date: LocalDate;
+    rows: AgendaRow[];
+    offs: { title: string; personLabel: string | null }[];
+  }[];
 }
 
 export interface ActivityView extends ViewBase {
@@ -271,7 +293,22 @@ export interface CorrectionSheetView extends ViewBase {
   view: "correction";
   occurrenceId: string;
   revision: number;
-  fields: { field: Field; value: string | null; fromMessage: string | null; uncertain: { why: string } | null }[];
+  /**
+   * Editable fields. Saving any change makes revision + 1, adds a Correction (by: "you") and a "corrected" Activity
+   * entry, clears that field's uncertainty, marks a prepared draft and a manual check stale, and reschedules the
+   * occurrence's reminders. Rules: time is HH:mm, 00:00 to 23:59; date is within a year of today; a choice must be one
+   * of `choices` (a saved child, or none); text is at most 80 characters and not empty when required.
+   */
+  fields: {
+    field: Field;
+    value: string | null;
+    fromMessage: string | null;
+    uncertain: { why: string } | null;
+    input: "time" | "date" | "text" | "choice";
+    choices: string[] | null;
+    required: boolean;
+  }[];
+  /** "series" is offered only for an occurrence with a seriesId; "occurrence" (only today) is always the default. */
   scopes: ("occurrence" | "series")[];
   defaultScope: "occurrence";
   wrongReasons: ("date" | "name" | "notReal")[];
@@ -291,7 +328,11 @@ export interface Intent {
 }
 export type IntentResult =
   | { ok: true; revision: number }
-  | { ok: false; reason: "stale_revision" | "not_permitted" | "duplicate" | "invalid"; currentRevision: number | null };
+  | {
+      ok: false;
+      reason: "stale_revision" | "not_permitted" | "duplicate" | "invalid";
+      currentRevision: number | null;
+    };
 
 // ------------------------------------------------------------------------------------------------ not built: v1.0
 /** The most a recipient could ever receive, after an explicit share, in v1.0. Not stored or sent in v0.x. */
@@ -312,7 +353,11 @@ export interface RecipientProjectionV1 {
 // pickup moves to 3:15 pm at the main gate. Next week is unchanged. Made-up names, times and places only.
 
 const TZ = "Europe/London";
-const at = (date: LocalDate, time: LocalTime): WallTime => ({ date, time, utc: `${date}T${time}:00Z` });
+const at = (date: LocalDate, time: LocalTime): WallTime => ({
+  date,
+  time,
+  utc: `${date}T${time}:00Z`,
+});
 const allow = (kinds: ActionKind[], revision: number): Action[] =>
   kinds.map((kind) => ({ kind, expectedRevision: revision, disabledReason: null }));
 
@@ -370,7 +415,11 @@ const mayaPickup: OccurrenceView = {
   decideBy: { ...at("2027-01-12", "14:15"), derived: true }, // an hour before, worked out by the app
   source: notice73,
   corrections: [],
-  calendar: { access: "granted", checkedAt: "2027-01-12T08:19:00Z", busyUntil: at("2027-01-12", "15:45") },
+  calendar: {
+    access: "granted",
+    checkedAt: "2027-01-12T08:19:00Z",
+    busyUntil: at("2027-01-12", "15:45"),
+  },
   draft: {
     state: "none",
     text: null,
@@ -420,7 +469,13 @@ const leoKit: OccurrenceView = {
   },
   calendar: { access: "granted", checkedAt: "2027-01-12T08:19:00Z", busyUntil: null },
   reminders: [
-    { kind: "deadline", state: "scheduled", at: at("2027-01-12", "08:30"), forRevision: 1, label: "Leo's swimming kit by 9:00 am" },
+    {
+      kind: "deadline",
+      state: "scheduled",
+      at: at("2027-01-12", "08:30"),
+      forRevision: 1,
+      label: "Leo's swimming kit by 9:00 am",
+    },
   ],
   actions: allow(["confirm_self", "correct", "open_source", "dismiss"], 1),
 };
@@ -428,6 +483,7 @@ const leoKit: OccurrenceView = {
 const agendaToday: AgendaRow[] = [
   {
     occurrenceId: "maya-drama@2027-01-12",
+    seriesId: "maya-drama",
     revision: 2,
     slot: at("2027-01-12", "15:15"),
     title: "Maya · pickup",
@@ -438,6 +494,7 @@ const agendaToday: AgendaRow[] = [
   },
   {
     occurrenceId: "leo-football@2027-01-12",
+    seriesId: "leo-football",
     revision: 1,
     slot: at("2027-01-12", "17:30"),
     title: "Leo · football",
@@ -462,6 +519,7 @@ const today = (over: Partial<TodayView>): TodayView => ({
   ...base,
   view: "today",
   dayState: "decision",
+  pageActions: ["add_message"],
   sources: [manualSource],
   lead: mayaPickup,
   alsoUrgent: [],
@@ -483,6 +541,118 @@ const prepared: DraftView = {
   shareOutcome: null,
 };
 
+const MAYA_ID = "maya-drama@2027-01-12";
+const E = {
+  duplicate: {
+    id: "act-dup",
+    at: "2027-01-12T08:16:00Z",
+    kind: "duplicate_ignored",
+    occurrenceId: MAYA_ID,
+    revision: 2,
+    summary: "Ignored a second copy of the Oakfield Primary message",
+    by: "app",
+  } as ActivityEntry,
+  prepared: {
+    id: "act-2",
+    at: "2027-01-12T08:24:00Z",
+    kind: "draft_prepared",
+    occurrenceId: MAYA_ID,
+    revision: 2,
+    summary: "Prepared a message about Maya's pickup",
+    by: "you",
+  } as ActivityEntry,
+  corrected: {
+    id: "act-cor",
+    at: "2027-01-12T08:26:00Z",
+    kind: "corrected",
+    occurrenceId: MAYA_ID,
+    revision: 3,
+    summary: "You changed the place for Maya's pickup to the side gate, today only",
+    by: "you",
+  } as ActivityEntry,
+  rescheduled: {
+    id: "act-rem2",
+    at: "2027-01-12T08:26:00Z",
+    kind: "reminder_scheduled",
+    occurrenceId: MAYA_ID,
+    revision: 3,
+    summary: "Reminder for 2:15 pm moved to the new details",
+    by: "app",
+  } as ActivityEntry,
+  handed: {
+    id: "act-3",
+    at: "2027-01-12T08:31:00Z",
+    kind: "handed_to_share",
+    occurrenceId: MAYA_ID,
+    revision: 2,
+    summary: "Passed a message about Maya's pickup to your share sheet",
+    by: "you",
+  } as ActivityEntry,
+  followUp: {
+    id: "act-rem",
+    at: "2027-01-12T08:31:00Z",
+    kind: "reminder_scheduled",
+    occurrenceId: MAYA_ID,
+    revision: 2,
+    summary: "Reminder set for 12:00 pm: Check whether Alex replied",
+    by: "app",
+  } as ActivityEntry,
+  revision: {
+    id: "act-rev",
+    at: "2027-01-12T09:41:00Z",
+    kind: "revision_received",
+    occurrenceId: MAYA_ID,
+    revision: 3,
+    summary: "A newer message from Oakfield Primary says 3:30 pm: waiting for you to review it",
+    by: "message",
+  } as ActivityEntry,
+  checked: {
+    id: "act-chk",
+    at: "2027-01-12T12:04:00Z",
+    kind: "manual_check",
+    occurrenceId: MAYA_ID,
+    revision: 2,
+    summary: "You noted: Alex agreed. This is your note, not a reply I can see.",
+    by: "you",
+  } as ActivityEntry,
+  followUpOff: {
+    id: "act-remx",
+    at: "2027-01-12T12:04:00Z",
+    kind: "reminder_cancelled",
+    occurrenceId: MAYA_ID,
+    revision: 2,
+    summary: "Cancelled the 12:00 pm reminder",
+    by: "app",
+  } as ActivityEntry,
+  arranged: {
+    id: "act-arr",
+    at: "2027-01-12T12:04:00Z",
+    kind: "decided",
+    occurrenceId: MAYA_ID,
+    revision: 2,
+    summary: "Maya's pickup: arranged, by your note",
+    by: "you",
+  } as ActivityEntry,
+  self: {
+    id: "act-self",
+    at: "2027-01-12T08:22:00Z",
+    kind: "decided",
+    occurrenceId: MAYA_ID,
+    revision: 2,
+    summary: "You're collecting Maya at 3:15 pm",
+    by: "you",
+  } as ActivityEntry,
+  undone: {
+    id: "act-undo",
+    at: "2027-01-12T12:10:00Z",
+    kind: "undone",
+    occurrenceId: MAYA_ID,
+    revision: 2,
+    summary: "You undid: arranged, by your note",
+    by: "you",
+  } as ActivityEntry,
+};
+
 export const FIXTURE_05 = {
   /** The decision card: moved 45 minutes earlier, with the busy line (calendar granted and fresh). */
   urgent: today({}),
@@ -492,7 +662,10 @@ export const FIXTURE_05 = {
     lead: {
       ...mayaPickup,
       uncertain: { date: { why: "The message doesn't say which day." } },
-      source: { ...notice73, quote: "Please collect children at the main gate at 3:15 pm instead of 4:00 pm." },
+      source: {
+        ...notice73,
+        quote: "Please collect children at the main gate at 3:15 pm instead of 4:00 pm.",
+      },
       calendar: { access: "not_asked", checkedAt: null, busyUntil: null },
       reminders: [],
       actions: [
@@ -511,10 +684,21 @@ export const FIXTURE_05 = {
     lead: {
       ...mayaPickup,
       draft: prepared,
-      actions: allow(["share_draft", "edit_draft", "discard_draft", "confirm_self", "open_source"], 2),
+      actions: allow(
+        ["share_draft", "edit_draft", "discard_draft", "confirm_self", "open_source"],
+        2,
+      ),
     },
     history: [
-      { id: "act-2", at: "2027-01-12T08:24:00Z", kind: "draft_prepared", occurrenceId: "maya-drama@2027-01-12", revision: 2, summary: "Prepared a message about Maya's pickup", by: "you" },
+      {
+        id: "act-2",
+        at: "2027-01-12T08:24:00Z",
+        kind: "draft_prepared",
+        occurrenceId: "maya-drama@2027-01-12",
+        revision: 2,
+        summary: "Prepared a message about Maya's pickup",
+        by: "you",
+      },
       added,
     ],
   }),
@@ -523,10 +707,22 @@ export const FIXTURE_05 = {
   handedToShare: today({
     lead: {
       ...mayaPickup,
-      draft: { ...prepared, state: "handed_to_share", recipientLabel: "Alex", handedAt: "2027-01-12T08:31:00Z", shareOutcome: "unknown" },
+      draft: {
+        ...prepared,
+        state: "handed_to_share",
+        recipientLabel: "Alex",
+        handedAt: "2027-01-12T08:31:00Z",
+        shareOutcome: "unknown",
+      },
       reminders: [
         ...mayaPickup.reminders,
-        { kind: "follow_up", state: "scheduled", at: at("2027-01-12", "12:00"), forRevision: 2, label: "Check whether Alex replied" },
+        {
+          kind: "follow_up",
+          state: "scheduled",
+          at: at("2027-01-12", "12:00"),
+          forRevision: 2,
+          label: "Check whether Alex replied",
+        },
       ],
       actions: allow(["record_check", "prepare_draft", "confirm_self", "open_source"], 2),
     },
@@ -537,7 +733,13 @@ export const FIXTURE_05 = {
     lead: {
       ...mayaPickup,
       needsDecision: false,
-      draft: { ...prepared, state: "handed_to_share", recipientLabel: "Alex", handedAt: "2027-01-12T08:31:00Z", shareOutcome: "unknown" },
+      draft: {
+        ...prepared,
+        state: "handed_to_share",
+        recipientLabel: "Alex",
+        handedAt: "2027-01-12T08:31:00Z",
+        shareOutcome: "unknown",
+      },
       manualCheck: {
         provenance: "parent_statement",
         statement: "helper_agreed",
@@ -546,13 +748,26 @@ export const FIXTURE_05 = {
         forRevision: 2,
         stale: false,
       },
-      resolution: { choice: "arranged", basis: "your_note", at: "2027-01-12T12:04:00Z", forRevision: 2, collection: "unknown" },
+      resolution: {
+        choice: "arranged",
+        basis: "your_note",
+        at: "2027-01-12T12:04:00Z",
+        forRevision: 2,
+        collection: "unknown",
+      },
       reminders: [
-        { kind: "follow_up", state: "cancelled", at: at("2027-01-12", "12:00"), forRevision: 2, label: "Check whether Alex replied" },
+        {
+          kind: "follow_up",
+          state: "cancelled",
+          at: at("2027-01-12", "12:00"),
+          forRevision: 2,
+          label: "Check whether Alex replied",
+        },
       ],
       actions: allow(["undo", "open_source", "correct"], 2),
     },
     agenda: agendaToday.map((r, i) => (i === 0 ? { ...r, resolved: true } : r)),
+    history: [E.arranged, E.followUpOff, E.checked, E.followUp, E.handed, E.prepared, added],
   }),
 
   /** The parent will collect Maya themselves. */
@@ -560,17 +775,30 @@ export const FIXTURE_05 = {
     lead: {
       ...mayaPickup,
       needsDecision: false,
-      resolution: { choice: "self", basis: "your_choice", at: "2027-01-12T08:22:00Z", forRevision: 2, collection: "unknown" },
+      resolution: {
+        choice: "self",
+        basis: "your_choice",
+        at: "2027-01-12T08:22:00Z",
+        forRevision: 2,
+        collection: "unknown",
+      },
       actions: allow(["undo", "open_source", "correct"], 2),
     },
     agenda: agendaToday.map((r, i) => (i === 0 ? { ...r, resolved: true } : r)),
+    history: [E.self, added],
   }),
 
   /** A newer notice says 3:30 pm: waiting for review; the draft, check and reminders would be invalidated. */
   changedAgain: today({
     lead: {
       ...mayaPickup,
-      draft: { ...prepared, state: "handed_to_share", recipientLabel: "Alex", handedAt: "2027-01-12T08:31:00Z", shareOutcome: "unknown" },
+      draft: {
+        ...prepared,
+        state: "handed_to_share",
+        recipientLabel: "Alex",
+        handedAt: "2027-01-12T08:31:00Z",
+        shareOutcome: "unknown",
+      },
       pending: {
         revision: 3,
         change: {
@@ -592,13 +820,22 @@ export const FIXTURE_05 = {
       },
       actions: allow(["review_revision", "open_source"], 2),
     },
+    history: [E.revision, E.handed, E.prepared, added],
   }),
 
   /** Connected sources are fresh and nothing changed (only possible with a connected source, such as a paired Mac). */
   quiet: today({
     dayState: "quiet",
     sources: [
-      { key: "mac", label: "Your Mac", mode: "connected", state: "fresh", lastReceivedAt: "2027-01-12T07:55:00Z", lastCheckedAt: "2027-01-12T08:18:00Z", count: 0 },
+      {
+        key: "mac",
+        label: "Your Mac",
+        mode: "connected",
+        state: "fresh",
+        lastReceivedAt: "2027-01-12T07:55:00Z",
+        lastCheckedAt: "2027-01-12T08:18:00Z",
+        count: 0,
+      },
     ],
     lead: null,
     agenda: [agendaToday[1]],
@@ -617,8 +854,17 @@ export const FIXTURE_05 = {
   /** A connected source has gone quiet: the agenda is "last known". */
   unknown: today({
     dayState: "unknown",
+    pageActions: ["add_message", "open_connections"],
     sources: [
-      { key: "mac", label: "Your Mac", mode: "connected", state: "stale", lastReceivedAt: "2027-01-08T18:10:00Z", lastCheckedAt: "2027-01-11T09:12:00Z", count: 0 },
+      {
+        key: "mac",
+        label: "Your Mac",
+        mode: "connected",
+        state: "stale",
+        lastReceivedAt: "2027-01-08T18:10:00Z",
+        lastCheckedAt: "2027-01-11T09:12:00Z",
+        count: 0,
+      },
     ],
     lead: null,
     agenda: [agendaToday[1]],
@@ -658,8 +904,126 @@ export const FIXTURE_05 = {
       calendar: { access: "denied", checkedAt: null, busyUntil: null },
       actions: allow(["confirm_self", "prepare_draft", "correct", "open_source"], 2),
     },
-    agenda: [{ ...agendaToday[0], occurrenceId: "physio@2027-01-12", title: "Physio", personLabel: null }],
+    agenda: [
+      { ...agendaToday[0], occurrenceId: "physio@2027-01-12", title: "Physio", personLabel: null },
+    ],
     history: [],
+  }),
+
+  /** Calendar access is granted, but it was read before the message: say when it was read and claim nothing. */
+  staleCalendar: today({
+    lead: {
+      ...mayaPickup,
+      calendar: { access: "granted", checkedAt: "2027-01-11T07:00:00Z", busyUntil: null },
+    },
+  }),
+
+  /** The same notice added twice: the second copy changes nothing and is only recorded. */
+  duplicate: today({ history: [E.duplicate, added] }),
+
+  /** The parent corrected the place, today only: revision 3, recorded with the time and the scope. */
+  correctedByYou: today({
+    lead: {
+      ...mayaPickup,
+      revision: 3,
+      place: "Oakfield Primary, side gate",
+      corrections: [
+        {
+          field: "place",
+          before: "Oakfield Primary, main gate",
+          after: "Oakfield Primary, side gate",
+          at: "2027-01-12T08:26:00Z",
+          scope: "occurrence",
+          revision: 3,
+          by: "you",
+        },
+      ],
+      reminders: [{ ...mayaPickup.reminders[0], forRevision: 3 }],
+      actions: allow(["prepare_draft", "confirm_self", "correct", "open_source", "dismiss"], 3),
+    },
+    agenda: agendaToday.map((r, i) => (i === 0 ? { ...r, revision: 3 } : r)),
+    history: [E.rescheduled, E.corrected, added],
+  }),
+
+  /** A full morning: the decision, a second urgent thing, two found items to review and three deadlines. */
+  busyDay: today({
+    alsoUrgent: [leoKit],
+    review: [
+      {
+        proposalId: "prop-trip",
+        title: "Year 3 trip to the Science Centre",
+        slot: at("2027-01-21", "09:00"),
+        personLabel: "Maya",
+        uncertain: {},
+        source: {
+          ...notice73,
+          id: "notice-75",
+          addedAt: "2027-01-12T08:14:00Z",
+          quote: "Year 3 will visit the Science Centre on Thursday 21st January.",
+          originalRef: "local:notice-75",
+        },
+        actions: ["add", "edit_before_adding", "skip", "wrong"],
+      },
+      {
+        proposalId: "prop-photos",
+        title: "Class photos",
+        slot: { date: "2027-01-12", time: null, utc: null },
+        personLabel: "Leo",
+        uncertain: { date: { why: 'The message says "next week" without a day.' } },
+        source: {
+          ...notice73,
+          id: "notice-76",
+          addedAt: "2027-01-12T08:15:00Z",
+          quote: "Class photos are next week; please send Leo in his school jumper.",
+          originalRef: "local:notice-76",
+        },
+        actions: ["edit_before_adding", "skip", "wrong"], // no Add until the parent sets a date
+      },
+    ],
+    deadlines: [
+      {
+        occurrenceId: "one:trip-form@2027-01-15",
+        revision: 1,
+        title: "Return the trip form",
+        due: at("2027-01-15", "09:00"),
+        personLabel: "Maya",
+        reminder: {
+          kind: "evening_before",
+          state: "scheduled",
+          at: at("2027-01-14", "19:00"),
+          forRevision: 1,
+          label: "Due tomorrow for Maya: return the trip form",
+        },
+      },
+      {
+        occurrenceId: "one:trip-payment@2027-01-18",
+        revision: 1,
+        title: "Pay £9.50 for the trip",
+        due: { date: "2027-01-18", time: null, utc: null },
+        personLabel: "Maya",
+        reminder: {
+          kind: "evening_before",
+          state: "not_permitted",
+          at: null,
+          forRevision: 1,
+          label: "Notifications are off for NeuralConnexions",
+        },
+      },
+      {
+        occurrenceId: "one:parents-evening@2027-01-20",
+        revision: 1,
+        title: "Book a parents' evening slot",
+        due: { date: "2027-01-20", time: null, utc: null },
+        personLabel: null,
+        reminder: {
+          kind: "deadline",
+          state: "none",
+          at: null,
+          forRevision: null,
+          label: "No reminder",
+        },
+      },
+    ],
   }),
 } satisfies Record<string, TodayView>;
 
@@ -670,10 +1034,42 @@ export const FIXTURE_05_CORRECTION: CorrectionSheetView = {
   occurrenceId: "maya-drama@2027-01-12",
   revision: 2,
   fields: [
-    { field: "time", value: "15:15", fromMessage: "3:15 pm", uncertain: null },
-    { field: "date", value: "2027-01-12", fromMessage: "today", uncertain: null },
-    { field: "person", value: "Maya", fromMessage: null, uncertain: null },
-    { field: "place", value: "Oakfield Primary, main gate", fromMessage: "the main gate", uncertain: null },
+    {
+      field: "time",
+      value: "15:15",
+      fromMessage: "3:15 pm",
+      uncertain: null,
+      input: "time",
+      choices: null,
+      required: true,
+    },
+    {
+      field: "date",
+      value: "2027-01-12",
+      fromMessage: "today",
+      uncertain: null,
+      input: "date",
+      choices: null,
+      required: true,
+    },
+    {
+      field: "person",
+      value: "Maya",
+      fromMessage: null,
+      uncertain: null,
+      input: "choice",
+      choices: ["Maya", "Leo"],
+      required: false,
+    },
+    {
+      field: "place",
+      value: "Oakfield Primary, main gate",
+      fromMessage: "the main gate",
+      uncertain: null,
+      input: "text",
+      choices: null,
+      required: false,
+    },
   ],
   scopes: ["occurrence", "series"],
   defaultScope: "occurrence",
@@ -681,7 +1077,7 @@ export const FIXTURE_05_CORRECTION: CorrectionSheetView = {
   source: notice73,
 };
 
-/** Week view: today's change; the rest of the week as stored. Next Tuesday (19 Jan) stays at 4:00 pm: series unchanged. */
+/** Week view, today to next Tuesday: only 12 January changed (revision 2); 19 January is still revision 1 at 4:00 pm. */
 export const FIXTURE_05_WEEK: WeekView = {
   ...base,
   view: "week",
@@ -693,6 +1089,23 @@ export const FIXTURE_05_WEEK: WeekView = {
     { date: "2027-01-16", rows: [], offs: [] },
     { date: "2027-01-17", rows: [], offs: [] },
     { date: "2027-01-18", rows: [], offs: [] },
+    {
+      date: "2027-01-19",
+      rows: [
+        {
+          occurrenceId: "maya-drama@2027-01-19",
+          seriesId: "maya-drama",
+          revision: 1, // untouched: notice 73 changed only 12 January
+          slot: at("2027-01-19", "16:00"),
+          title: "Maya · drama club",
+          personLabel: "Maya",
+          changed: false,
+          wasTime: null,
+          resolved: false,
+        },
+      ],
+      offs: [],
+    },
   ],
 };
 
@@ -701,8 +1114,47 @@ export const FIXTURE_05_ACTIVITY: ActivityView = {
   ...base,
   view: "activity",
   entries: [
-    { id: "act-3", at: "2027-01-12T08:31:00Z", kind: "handed_to_share", occurrenceId: "maya-drama@2027-01-12", revision: 2, summary: "Passed a message about Maya's pickup to your share sheet", by: "you" },
-    { id: "act-2", at: "2027-01-12T08:24:00Z", kind: "draft_prepared", occurrenceId: "maya-drama@2027-01-12", revision: 2, summary: "Prepared a message about Maya's pickup", by: "you" },
+    {
+      id: "act-3",
+      at: "2027-01-12T08:31:00Z",
+      kind: "handed_to_share",
+      occurrenceId: "maya-drama@2027-01-12",
+      revision: 2,
+      summary: "Passed a message about Maya's pickup to your share sheet",
+      by: "you",
+    },
+    {
+      id: "act-2",
+      at: "2027-01-12T08:24:00Z",
+      kind: "draft_prepared",
+      occurrenceId: "maya-drama@2027-01-12",
+      revision: 2,
+      summary: "Prepared a message about Maya's pickup",
+      by: "you",
+    },
+    added,
+  ],
+};
+
+/**
+ * A whole day of Activity, newest first, covering every kind a parent can cause: a duplicate, a correction (today
+ * only), a draft and the share sheet, the follow-up reminder, a manual check, a decision, Undo and a newer notice.
+ */
+export const FIXTURE_05_ACTIVITY_FULL: ActivityView = {
+  ...base,
+  view: "activity",
+  entries: [
+    E.undone,
+    E.arranged,
+    E.followUpOff,
+    E.checked,
+    E.revision,
+    E.followUp,
+    E.handed,
+    E.rescheduled,
+    E.corrected,
+    E.prepared,
+    E.duplicate,
     added,
   ],
 };

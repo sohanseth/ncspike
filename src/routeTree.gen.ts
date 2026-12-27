@@ -17,6 +17,7 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LinkRouteImport } from './routes/link'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as FamilyPrivacyRouteImport } from './routes/family_.privacy'
+import { Route as LabsOfflineProofRouteImport } from './routes/labs.offline-proof'
 import { Route as PreviewTodayRouteImport } from './routes/preview.today'
 import { Route as WorkspaceIndexRouteImport } from './routes/workspace.index'
 import { Route as WorkspaceAgentsRouteImport } from './routes/workspace.agents'
@@ -93,6 +94,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const FamilyPrivacyRoute = FamilyPrivacyRouteImport.update({
   id: '/family_/privacy',
   path: '/family/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LabsOfflineProofRoute = LabsOfflineProofRouteImport.update({
+  id: '/labs/offline-proof',
+  path: '/labs/offline-proof',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PreviewTodayRoute = PreviewTodayRouteImport.update({
@@ -295,6 +301,7 @@ export interface FileRoutesByFullPath {
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
   '/family/privacy': typeof FamilyPrivacyRoute
+  '/labs/offline-proof': typeof LabsOfflineProofRoute
   '/preview/today': typeof PreviewTodayRoute
   '/workspace/agents': typeof WorkspaceAgentsRouteWithChildren
   '/workspace/brief': typeof WorkspaceBriefRoute
@@ -342,6 +349,7 @@ export interface FileRoutesByTo {
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
   '/family/privacy': typeof FamilyPrivacyRoute
+  '/labs/offline-proof': typeof LabsOfflineProofRoute
   '/preview/today': typeof PreviewTodayRoute
   '/workspace/agents': typeof WorkspaceAgentsRouteWithChildren
   '/workspace/brief': typeof WorkspaceBriefRoute
@@ -390,6 +398,7 @@ export interface FileRoutesById {
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
   '/family_/privacy': typeof FamilyPrivacyRoute
+  '/labs/offline-proof': typeof LabsOfflineProofRoute
   '/preview/today': typeof PreviewTodayRoute
   '/workspace/agents': typeof WorkspaceAgentsRouteWithChildren
   '/workspace/brief': typeof WorkspaceBriefRoute
@@ -439,6 +448,7 @@ export interface FileRouteTypes {
     | '/link'
     | '/reset-password'
     | '/family/privacy'
+    | '/labs/offline-proof'
     | '/preview/today'
     | '/workspace/agents'
     | '/workspace/brief'
@@ -486,6 +496,7 @@ export interface FileRouteTypes {
     | '/link'
     | '/reset-password'
     | '/family/privacy'
+    | '/labs/offline-proof'
     | '/preview/today'
     | '/workspace/agents'
     | '/workspace/brief'
@@ -533,6 +544,7 @@ export interface FileRouteTypes {
     | '/link'
     | '/reset-password'
     | '/family_/privacy'
+    | '/labs/offline-proof'
     | '/preview/today'
     | '/workspace/agents'
     | '/workspace/brief'
@@ -581,6 +593,7 @@ export interface RootRouteChildren {
   LinkRoute: typeof LinkRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   FamilyPrivacyRoute: typeof FamilyPrivacyRoute
+  LabsOfflineProofRoute: typeof LabsOfflineProofRoute
   PreviewTodayRoute: typeof PreviewTodayRoute
   WorkspaceAgentsRoute: typeof WorkspaceAgentsRouteWithChildren
   WorkspaceBriefRoute: typeof WorkspaceBriefRoute
@@ -673,6 +686,13 @@ declare module '@tanstack/react-router' {
       path: '/family/privacy'
       fullPath: '/family/privacy'
       preLoaderRoute: typeof FamilyPrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/labs/offline-proof': {
+      id: '/labs/offline-proof'
+      path: '/labs/offline-proof'
+      fullPath: '/labs/offline-proof'
+      preLoaderRoute: typeof LabsOfflineProofRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/preview/today': {
@@ -981,6 +1001,7 @@ const rootRouteChildren: RootRouteChildren = {
   LinkRoute: LinkRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   FamilyPrivacyRoute: FamilyPrivacyRoute,
+  LabsOfflineProofRoute: LabsOfflineProofRoute,
   PreviewTodayRoute: PreviewTodayRoute,
   WorkspaceAgentsRoute: WorkspaceAgentsRouteWithChildren,
   WorkspaceBriefRoute: WorkspaceBriefRoute,
