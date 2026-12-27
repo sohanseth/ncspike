@@ -51,6 +51,9 @@ account). Review notes:
 > is sent to a server. Settings → Labs opens an earlier version of the app, which needs an account and isn't part of
 > this test.
 
+If Apple asks to see Labs as well, make an account for them in the app with an email and password (Google sign-in
+doesn't work inside the app) and give those in Beta App Review Information.
+
 **What to Test** (shown to testers with each build)
 
 > Share a few school or club messages to NeuralConnexions (in WhatsApp, Mail or Photos: Share → NeuralConnexions),

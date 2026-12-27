@@ -895,7 +895,6 @@ function SettingsSheet({
   canHeadsUp,
   onHeadsUp,
   version,
-  showLabs,
   onAddChild,
   onRename,
   onRemoveChild,
@@ -908,7 +907,6 @@ function SettingsSheet({
   canHeadsUp: boolean;
   onHeadsUp: (on: boolean, at?: string) => void;
   version: string;
-  showLabs: boolean;
   onAddChild: (name: string) => void;
   onRename: (id: string, name: string) => void;
   onRemoveChild: (id: string) => void;
@@ -1029,29 +1027,28 @@ function SettingsSheet({
             </Button>
           </section>
 
-          {showLabs && (
-            <section className="space-y-2">
-              <h3 className="font-medium">Labs</h3>
-              <p className="text-sm text-muted-foreground">
-                The earlier NeuralConnexions app, and a check of how well the phone reads messages.
-                These need an account.
-              </p>
-              <div className="flex flex-col gap-1 text-sm">
-                <Link
-                  to="/workspace"
-                  className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
-                >
-                  Open the earlier app
-                </Link>
-                <Link
-                  to="/workspace/reader"
-                  className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
-                >
-                  Check the message reader
-                </Link>
-              </div>
-            </section>
-          )}
+          <section className="space-y-2">
+            <h3 className="font-medium">Labs</h3>
+            <p className="text-sm text-muted-foreground">
+              The earlier NeuralConnexions app, and a check of how well the phone reads messages.
+              They need an account: in the app, sign in with your email and password (Google sign-in
+              doesn't work inside apps).
+            </p>
+            <div className="flex flex-col gap-1 text-sm">
+              <Link
+                to="/workspace"
+                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
+              >
+                Open the earlier app
+              </Link>
+              <Link
+                to="/workspace/reader"
+                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
+              >
+                Check the message reader
+              </Link>
+            </div>
+          </section>
         </div>
 
         <AlertDialog open={confirm} onOpenChange={setConfirm}>
@@ -1175,7 +1172,6 @@ function FamilyPage() {
   const [open, setOpen] = useState<Thing | null>(null);
   const [own, setOwn] = useState<FamilyPlugins>({});
   const [version, setVersion] = useState("");
-  const [signedIn, setSignedIn] = useState(false);
   const [who, setWho] = useState(""); // whose week is shown: "" for everyone
   const reading = useRef(false);
   const latest = useRef<Family | null>(null);
@@ -1205,15 +1201,9 @@ function FamilyPage() {
             .then((i) => `${i.version} (${i.build})`)
             .catch(() => "")
         : "";
-      // Labs (the earlier app) shows only to someone already signed in to it: testers and reviewers don't need it.
-      const session = await import("@/integrations/supabase/client")
-        .then(({ supabase }) => supabase.auth.getSession())
-        .then(({ data }) => !!data.session)
-        .catch(() => false);
       if (!alive) return;
       setOwn(fp);
       setVersion(v);
-      setSignedIn(session);
       setOnPhone(native);
       setPlugins(p);
       setModel({ call: m.model, reason: m.reason });
@@ -1512,7 +1502,6 @@ function FamilyPage() {
         modelLine={modelLine}
         canHeadsUp={!!own.HeadsUp}
         version={version}
-        showLabs={signedIn}
         onHeadsUp={(on, at) => void setHeadsUp(on, at)}
         onAddChild={(n) => change((f) => addChild(f, n))}
         onRename={(id, n) => change((f) => renameChild(f, id, n))}

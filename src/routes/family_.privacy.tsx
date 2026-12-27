@@ -134,9 +134,9 @@ function FamilyPrivacy() {
 
         <Part title="Labs">
           <p>
-            If you also have an account for the earlier NeuralConnexions app, Settings shows Labs,
-            which opens it. It works differently, and its own Privacy page explains how. Nothing in
-            your week is shared with it.
+            Under Settings, Labs opens the earlier NeuralConnexions app. It needs an account and
+            works differently; its own Privacy page explains how. Nothing in your week is shared
+            with it.
           </p>
         </Part>
 
