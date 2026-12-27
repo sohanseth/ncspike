@@ -81,3 +81,8 @@
 - [x] 4 One-time notice dismissed on the account (user_settings.private_notice_dismissed_at) + localStorage fallback
 - [x] 5 Verify checklist items (privacy fixes + private-by-default) and report
 - [x] 6 New tests; full suite green without weakening existing tests
+
+## 04 — Today preview (simulation)
+- [x] Contract file added unchanged; `/preview/today` with Today, Week, Activity and the source, change and message panels
+- [x] Rule tests (`tests/today/preview.test.ts`) and browser check at 320, 390, 768, 1440 and 200% zoom
+- [ ] Waits on Claude Code: fixture rows for review queue and deadlines, per-state Activity, stale calendar, duplicate and parent-correction states

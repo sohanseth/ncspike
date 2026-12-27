@@ -17,6 +17,7 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LinkRouteImport } from './routes/link'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as FamilyPrivacyRouteImport } from './routes/family_.privacy'
+import { Route as PreviewTodayRouteImport } from './routes/preview.today'
 import { Route as WorkspaceIndexRouteImport } from './routes/workspace.index'
 import { Route as WorkspaceAgentsRouteImport } from './routes/workspace.agents'
 import { Route as WorkspaceBriefRouteImport } from './routes/workspace.brief'
@@ -92,6 +93,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const FamilyPrivacyRoute = FamilyPrivacyRouteImport.update({
   id: '/family_/privacy',
   path: '/family/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PreviewTodayRoute = PreviewTodayRouteImport.update({
+  id: '/preview/today',
+  path: '/preview/today',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkspaceIndexRoute = WorkspaceIndexRouteImport.update({
@@ -289,6 +295,7 @@ export interface FileRoutesByFullPath {
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
   '/family/privacy': typeof FamilyPrivacyRoute
+  '/preview/today': typeof PreviewTodayRoute
   '/workspace/agents': typeof WorkspaceAgentsRouteWithChildren
   '/workspace/brief': typeof WorkspaceBriefRoute
   '/workspace/connections': typeof WorkspaceConnectionsRoute
@@ -335,6 +342,7 @@ export interface FileRoutesByTo {
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
   '/family/privacy': typeof FamilyPrivacyRoute
+  '/preview/today': typeof PreviewTodayRoute
   '/workspace/agents': typeof WorkspaceAgentsRouteWithChildren
   '/workspace/brief': typeof WorkspaceBriefRoute
   '/workspace/connections': typeof WorkspaceConnectionsRoute
@@ -382,6 +390,7 @@ export interface FileRoutesById {
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
   '/family_/privacy': typeof FamilyPrivacyRoute
+  '/preview/today': typeof PreviewTodayRoute
   '/workspace/agents': typeof WorkspaceAgentsRouteWithChildren
   '/workspace/brief': typeof WorkspaceBriefRoute
   '/workspace/connections': typeof WorkspaceConnectionsRoute
@@ -430,6 +439,7 @@ export interface FileRouteTypes {
     | '/link'
     | '/reset-password'
     | '/family/privacy'
+    | '/preview/today'
     | '/workspace/agents'
     | '/workspace/brief'
     | '/workspace/connections'
@@ -476,6 +486,7 @@ export interface FileRouteTypes {
     | '/link'
     | '/reset-password'
     | '/family/privacy'
+    | '/preview/today'
     | '/workspace/agents'
     | '/workspace/brief'
     | '/workspace/connections'
@@ -522,6 +533,7 @@ export interface FileRouteTypes {
     | '/link'
     | '/reset-password'
     | '/family_/privacy'
+    | '/preview/today'
     | '/workspace/agents'
     | '/workspace/brief'
     | '/workspace/connections'
@@ -569,6 +581,7 @@ export interface RootRouteChildren {
   LinkRoute: typeof LinkRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   FamilyPrivacyRoute: typeof FamilyPrivacyRoute
+  PreviewTodayRoute: typeof PreviewTodayRoute
   WorkspaceAgentsRoute: typeof WorkspaceAgentsRouteWithChildren
   WorkspaceBriefRoute: typeof WorkspaceBriefRoute
   WorkspaceConnectionsRoute: typeof WorkspaceConnectionsRoute
@@ -660,6 +673,13 @@ declare module '@tanstack/react-router' {
       path: '/family/privacy'
       fullPath: '/family/privacy'
       preLoaderRoute: typeof FamilyPrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/preview/today': {
+      id: '/preview/today'
+      path: '/preview/today'
+      fullPath: '/preview/today'
+      preLoaderRoute: typeof PreviewTodayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/workspace/': {
@@ -961,6 +981,7 @@ const rootRouteChildren: RootRouteChildren = {
   LinkRoute: LinkRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   FamilyPrivacyRoute: FamilyPrivacyRoute,
+  PreviewTodayRoute: PreviewTodayRoute,
   WorkspaceAgentsRoute: WorkspaceAgentsRouteWithChildren,
   WorkspaceBriefRoute: WorkspaceBriefRoute,
   WorkspaceConnectionsRoute: WorkspaceConnectionsRoute,

@@ -83,6 +83,23 @@
   --color-family: var(--family);
   --color-personal: var(--personal);
 
+  /* Today (warm white and indigo) role colours. */
+  --color-canvas: var(--canvas);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-action: var(--action);
+  --color-action-foreground: var(--action-foreground);
+  --color-action-surface: var(--action-surface);
+  --color-discovery: var(--discovery);
+  --color-discovery-surface: var(--discovery-surface);
+  --color-confirmed: var(--confirmed);
+  --color-confirmed-surface: var(--confirmed-surface);
+  --color-uncertain: var(--uncertain);
+  --color-uncertain-surface: var(--uncertain-surface);
+  --color-stale: var(--stale);
+  --color-stale-surface: var(--stale-surface);
+
   --shadow-soft: 0 2px 8px oklch(0.25 0.04 160 / 0.06);
   --shadow-elevated:
     0 1px 2px oklch(0.25 0.04 160 / 0.04),
@@ -153,6 +170,24 @@
   --sidebar: oklch(0.94 0.04 155);
   --sidebar-foreground: var(--foreground);
   --sidebar-border: var(--border);
+
+  /* Today role tokens: warm white #FCFCFF canvas, indigo #5443C7 for the single primary action,
+     violet for discovery, teal for confirmed. Additive: nothing above reads these. */
+  --canvas: oklch(0.992 0.004 286.3);
+  --ink: oklch(0.24 0.045 285);
+  --ink-muted: oklch(0.45 0.03 285);
+  --line: oklch(0.9 0.015 286);
+  --action: oklch(0.483 0.196 282.1);
+  --action-foreground: var(--canvas);
+  --action-surface: oklch(0.955 0.025 285);
+  --discovery: oklch(0.5 0.17 305);
+  --discovery-surface: oklch(0.95 0.035 305);
+  --confirmed: oklch(0.43 0.085 190);
+  --confirmed-surface: oklch(0.95 0.035 190);
+  --uncertain: oklch(0.45 0.1 70);
+  --uncertain-surface: oklch(0.95 0.06 85);
+  --stale: oklch(0.45 0 0);
+  --stale-surface: oklch(0.95 0 0);
 }
 
 @layer base {
