@@ -31,6 +31,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(OnDeviceLLMPlugin())
         bridge?.registerPluginInstance(HeadsUpPlugin())
         bridge?.registerPluginInstance(FamilyCalendarPlugin())
+        bridge?.registerPluginInstance(TodayDevicePlugin())
         watchConnection()
     }
 
