@@ -85,4 +85,11 @@
 ## 04 — Today preview (simulation)
 - [x] Contract file added unchanged; `/preview/today` with Today, Week, Activity and the source, change and message panels
 - [x] Rule tests (`tests/today/preview.test.ts`) and browser check at 320, 390, 768, 1440 and 200% zoom
-- [ ] Waits on Claude Code: fixture rows for review queue and deadlines, per-state Activity, stale calendar, duplicate and parent-correction states
+- [x] Fixture rows for review queue, deadlines, Activity and the extra states arrived in review 05 and are shown
+
+## 07 — Onboarding and accessibility review (preview only)
+- [x] First-use screen, supported capture only, permission scope in place, distinct states, manual alternative
+- [x] Focus restore, source correction by keyboard, correction rules, dead controls removed
+- [x] Checked at 320, 390, 768, 1440, enlarged text, long names, reduced motion, two urgent, open keyboard
+- [x] Review, parity list and field requests in `docs/33-onboarding-accessibility-review.md`
+- [ ] Waits on Claude Code (08): parity changes in `/today`, the requested fields, `edit_draft` removed from the fixture

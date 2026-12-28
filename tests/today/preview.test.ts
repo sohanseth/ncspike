@@ -3,7 +3,28 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FIXTURE_05, type OccurrenceView, type TodayView } from "@/lib/today/contract-v1";
 import { DecisionCard } from "@/components/today/DecisionCard";
-import { PREVIEW_STATES, actionLabel, activityFor, busyLine, cardCopy, clock, nextState, noticeFor, primaryAction, weekFor, when } from "@/lib/today/preview";
+import { FIXTURE_05_ACTIVITY_FULL, FIXTURE_05_CORRECTION } from "@/lib/today/contract-v1";
+import {
+  PREVIEW_ONLY,
+  PREVIEW_STATES,
+  READ_NOTES,
+  actionLabel,
+  activityFor,
+  activityTabFor,
+  busyLine,
+  calendarScopeLine,
+  cardCopy,
+  clock,
+  deadlineReminderText,
+  nextState,
+  noticeFor,
+  primaryAction,
+  shownActions,
+  sourceHealthText,
+  weekFor,
+  when,
+} from "@/lib/today/preview";
+import { correctionProblem } from "@/components/today/TodaySheets";
 
 const states = Object.entries(PREVIEW_STATES) as [string, TodayView][];
 const withLead = states.filter(([, v]) => v.lead) as [string, TodayView & { lead: OccurrenceView }][];
@@ -22,14 +43,16 @@ describe("Today preview rules", () => {
 
   it.each(withLead)("%s: offers exactly the actions the contract lists", (_key, v) => {
     const primary = primaryAction(v.lead);
-    const expected = v.lead.actions.map((a) => a.disabledReason ?? actionLabel(a, v.lead, a === primary)).sort();
+    const expected = shownActions(v.lead).map((a) => a.disabledReason ?? actionLabel(a, v.lead, a === primary)).sort();
+    expect(expected).not.toContain("Edit wording"); // not built anywhere, so never offered
     expect(buttons(card(v)).sort()).toEqual(expected);
   });
 
   it("shows a disabled action with its reason and never as the primary", () => {
     const v = FIXTURE_05.uncertain as TodayView & { lead: OccurrenceView };
     const html = card(v);
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>Set the date first<\/button>/);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Set the date first<\/button>/);
+    expect(html).not.toMatch(/<button[^>]* disabled=""/); // stays reachable by keyboard and screen reader
     expect(primaryAction(v.lead)?.kind).toBe("open_source");
     expect(html).toContain("may have moved to 3:15 pm");
     expect(html).toContain("date uncertain");
@@ -97,5 +120,54 @@ describe("Today preview rules", () => {
     expect(activityFor(FIXTURE_05.handedToShare).map((e) => e.kind)).toEqual(["handed_to_share", "draft_prepared", "notice_added"]);
     expect(activityFor(FIXTURE_05.quiet)).toEqual([]);
     expect(activityFor(PREVIEW_STATES["duplicate"]!)[0]?.kind).toBe("duplicate_ignored");
+    expect(activityTabFor(FIXTURE_05.busyDay)).toBe(FIXTURE_05_ACTIVITY_FULL.entries);
+    expect(activityTabFor(FIXTURE_05.urgent)).toEqual(activityFor(FIXTURE_05.urgent));
+  });
+
+  it("never tells a phone-only parent to connect a source, and keeps quiet, stale and no-connection apart", () => {
+    const d = noticeFor(FIXTURE_05.disconnected);
+    expect(d.headline).toBe("No messages added yet");
+    expect([d.headline, ...d.lines].join(" ")).not.toMatch(/connect/i);
+    const headlines = (["quiet", "manual", "unknown", "disconnected"] as const).map((k) => noticeFor(FIXTURE_05[k]).headline);
+    expect(new Set(headlines).size).toBe(4);
+    expect(noticeFor(FIXTURE_05.unknown).lines.at(-1)).toBe("What's below is the last I knew, not today's news.");
+    const lost: TodayView = { ...FIXTURE_05.unknown, dayState: "disconnected", sources: FIXTURE_05.unknown.sources.map((s) => ({ ...s, state: "disconnected" as const })) };
+    expect(noticeFor(lost).headline).toBe("Your Mac isn't connected");
+    expect(sourceHealthText(FIXTURE_05.manual.sources[0]!, FIXTURE_05.manual)).toMatch(/^Messages you add\. I check nothing myself\./);
+  });
+
+  it("keeps the preview-only states out of the contract's wording and never blocks when the model is unavailable", () => {
+    expect(Object.keys(PREVIEW_ONLY).filter((k) => k in FIXTURE_05)).toEqual([]);
+    expect(READ_NOTES.modelUnavailable.blocking).toBe(false);
+    expect(PREVIEW_ONLY["modelUnavailable"]?.view.lead).toBe(FIXTURE_05.urgent.lead); // the rules still read it: the card is there
+    expect(READ_NOTES.modelUnavailable.headline).toBe("Read with the built-in rules only");
+    expect(READ_NOTES.unreadable.lines).toContain("Nothing was added or changed.");
+    expect(PREVIEW_ONLY["firstUse"]?.view.sources).toEqual([]); // first value needs no account or connection
+  });
+
+  it("explains what the calendar was read for only where a busy line or its absence matters", () => {
+    expect(calendarScopeLine(FIXTURE_05.urgent.lead!, FIXTURE_05.urgent)).toMatch(/busy times only, never what the events are\.$/);
+    expect(calendarScopeLine(FIXTURE_05.solo.lead!, FIXTURE_05.solo)).toBe("I haven't got your calendar, so I can't tell whether this overlaps anything.");
+    expect(calendarScopeLine(FIXTURE_05.staleCalendar.lead!, FIXTURE_05.staleCalendar)).toBeNull(); // the stale line already says it
+  });
+
+  it("says plainly when a deadline has no reminder and why", () => {
+    const [form, pay, book] = FIXTURE_05.busyDay.deadlines;
+    expect(deadlineReminderText(form!, FIXTURE_05.busyDay)).toBe("Reminder set for Thu 14 Jan, 7:00 pm");
+    expect(deadlineReminderText(pay!, FIXTURE_05.busyDay)).toBe("No reminder: notifications are off for this app");
+    expect(deadlineReminderText(book!, FIXTURE_05.busyDay)).toBe("No reminder");
+  });
+
+  it("applies the contract's rules to a correction", () => {
+    const field = (name: string) => FIXTURE_05_CORRECTION.fields.find((f) => f.field === name)!;
+    const today = FIXTURE_05_CORRECTION.today;
+    expect(correctionProblem(field("time"), "", today)).toBe("Time is needed.");
+    expect(correctionProblem(field("time"), "25:00", today)).not.toBeNull();
+    expect(correctionProblem(field("time"), "15:30", today)).toBeNull();
+    expect(correctionProblem(field("date"), "2028-01-13", today)).toBe("Choose a date within a year of today.");
+    expect(correctionProblem(field("date"), "2027-01-19", today)).toBeNull();
+    expect(correctionProblem(field("person"), "", today)).toBeNull(); // optional: nobody in particular
+    expect(correctionProblem(field("person"), "Sam", today)).toBe("Choose one from the list.");
+    expect(correctionProblem(field("place"), "x".repeat(81), today)).toBe("Place can be 80 characters at most.");
   });
 });

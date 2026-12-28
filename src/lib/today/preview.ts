@@ -5,86 +5,78 @@
 import {
   FIXTURE_05,
   FIXTURE_05_ACTIVITY,
+  FIXTURE_05_ACTIVITY_FULL,
   FIXTURE_05_WEEK,
   type Action,
   type ActionKind,
   type ActivityEntry,
   type AgendaRow,
+  type DeadlineRow,
   type Field,
   type IsoInstant,
   type LocalDate,
   type LocalTime,
   type OccurrenceView,
+  type SourceHealth,
+  type SourceRef,
   type TodayView,
 } from "./contract-v1";
 
 // ------------------------------------------------------------------------------------------------ states
-/**
- * Scenarios the founder asked to see that FIXTURE_05 does not contain. They are derived here from the fixture so the
- * contract file stays untouched; each one is a request to Claude Code to add to the fixture or reject.
- */
 const maya = FIXTURE_05.urgent.lead as OccurrenceView;
-export const PREVIEW_EXTRAS: Record<string, TodayView> = {
-  /** Calendar access is granted, but the last read is older than the notice: no busy line can be shown. */
-  staleCalendar: {
-    ...FIXTURE_05.urgent,
-    lead: { ...maya, calendar: { access: "granted", checkedAt: "2027-01-11T07:00:00Z", busyUntil: null } },
-  },
-  /** The same notice was added twice; the second copy is ignored and only recorded in Activity. */
-  duplicate: {
-    ...FIXTURE_05.urgent,
-    history: [
-      {
-        id: "act-dup",
-        at: "2027-01-12T08:16:00Z",
-        kind: "duplicate_ignored",
-        occurrenceId: maya.occurrenceId,
-        revision: 2,
-        summary: "Ignored a second copy of the Oakfield Primary message",
-        by: "app",
+const LONG_CHILD = "Maximiliana-Evangeline";
+const LONG_PLACE = "St Bartholomew-the-Great Church of England Primary School, north playground gate by the bicycle shelter";
+
+/**
+ * Preview-only states. None of these is in contract today/1: each sits on top of a fixture view and is listed in the
+ * picker under "Preview only". `overlay` names the made-up screen drawn over the view; null means the view is only a
+ * layout test. The fields the app would need for them are in docs/33-onboarding-accessibility-review.md.
+ */
+export type PreviewOverlay = "firstUse" | "unreadable" | "nothingFound" | "modelUnavailable" | "offline";
+export const PREVIEW_ONLY: Record<string, { view: TodayView; overlay: PreviewOverlay | null }> = {
+  /** Nothing added yet: the first screen offers the example and pasting, before any account or connection. */
+  firstUse: { view: FIXTURE_05.disconnected, overlay: "firstUse" },
+  /** The last thing added could not be read at all (empty, or not text). */
+  unreadable: { view: FIXTURE_05.manual, overlay: "unreadable" },
+  /** The last message was read and nothing in it changes the week. */
+  nothingFound: { view: FIXTURE_05.manual, overlay: "nothingFound" },
+  /** Apple's model was not available: the rules still read the message, and the card is shown as usual. */
+  modelUnavailable: { view: FIXTURE_05.urgent, overlay: "modelUnavailable" },
+  /** The app's own native screen when the device is offline before the page has loaded. Reference only. */
+  offline: { view: FIXTURE_05.manual, overlay: "offline" },
+  /** Long names, a long place and a second urgent item, to test wrapping. */
+  longNames: {
+    overlay: null,
+    view: {
+      ...FIXTURE_05.secondUrgent,
+      lead: {
+        ...maya,
+        occurrenceId: "long-names@2027-01-12",
+        seriesId: "long-names",
+        title: `${LONG_CHILD}'s Wolfeschlegelsteinhausenbergerdorff pickup`,
+        personLabel: `${LONG_CHILD} Featherstonehaugh-Cholmondeley`,
+        shareName: LONG_CHILD,
+        place: LONG_PLACE,
+        source: { ...maya.source, label: "St Bartholomew-the-Great C of E Primary School office and after-school clubs" },
       },
-      ...FIXTURE_05.urgent.history,
-    ],
-  },
-  /** The parent corrected the place for today only. */
-  correctedByYou: {
-    ...FIXTURE_05.urgent,
-    lead: {
-      ...maya,
-      revision: 3,
-      place: "Oakfield Primary, side gate",
-      corrections: [
-        {
-          field: "place",
-          before: "Oakfield Primary, main gate",
-          after: "Oakfield Primary, side gate",
-          at: "2027-01-12T08:26:00Z",
-          scope: "occurrence",
-          revision: 3,
-          by: "you",
-        },
-      ],
-      actions: maya.actions.map((a) => ({ ...a, expectedRevision: 3 })),
+      agenda: FIXTURE_05.secondUrgent.agenda.map((r, i) =>
+        i === 0 ? { ...r, occurrenceId: "long-names@2027-01-12", seriesId: "long-names", title: `${LONG_CHILD} · Wolfeschlegelsteinhausenbergerdorff pickup` } : r,
+      ),
+      history: [],
     },
-    history: [
-      {
-        id: "act-cor",
-        at: "2027-01-12T08:26:00Z",
-        kind: "corrected",
-        occurrenceId: maya.occurrenceId,
-        revision: 3,
-        summary: "You changed the place for Maya's pickup, today only",
-        by: "you",
-      },
-      ...FIXTURE_05.urgent.history,
-    ],
   },
 };
 
-export const PREVIEW_STATES: Record<string, TodayView> = { ...FIXTURE_05, ...PREVIEW_EXTRAS };
+export const PREVIEW_STATES: Record<string, TodayView> = {
+  ...FIXTURE_05,
+  ...Object.fromEntries(Object.entries(PREVIEW_ONLY).map(([key, v]) => [key, v.view])),
+};
 export const FIXTURE_KEYS = Object.keys(FIXTURE_05);
-export const EXTRA_KEYS = Object.keys(PREVIEW_EXTRAS);
+export const PREVIEW_ONLY_KEYS = Object.keys(PREVIEW_ONLY);
 export const DEFAULT_STATE = "urgent";
+export function overlayOf(key: string): PreviewOverlay | null {
+  return PREVIEW_ONLY[key]?.overlay ?? null;
+}
 
 export const STATE_LABELS: Record<string, string> = {
   urgent: "Urgent",
@@ -103,6 +95,13 @@ export const STATE_LABELS: Record<string, string> = {
   staleCalendar: "Stale calendar",
   duplicate: "Duplicate message",
   correctedByYou: "Corrected by you",
+  busyDay: "Busy day",
+  firstUse: "First use",
+  unreadable: "Unreadable message",
+  nothingFound: "Nothing found",
+  modelUnavailable: "Model unavailable",
+  offline: "Device offline",
+  longNames: "Long names",
 };
 
 export function stateKeyOf(value: unknown): string {
@@ -264,9 +263,24 @@ export function calendarStaleLine(o: OccurrenceView, zone: Zone): string | null 
   return `Calendar last read ${when(c.checkedAt, zone)}, before this message. I can't tell whether you're busy.`;
 }
 
+/** What the calendar was read for, said where the busy line is; or why there is no busy line. Text only: no control. */
+export function calendarScopeLine(o: OccurrenceView, zone: Zone): string | null {
+  const c = o.calendar;
+  if (c.busyUntil && c.checkedAt) return `From your calendar, read ${when(c.checkedAt, zone)}: busy times only, never what the events are.`;
+  if (!o.slot.time || o.kind !== "event" || o.resolution.choice !== "open") return null;
+  if (c.access === "denied" || c.access === "not_asked") return "I haven't got your calendar, so I can't tell whether this overlaps anything.";
+  return null;
+}
+
 export const FIELD_WORD: Record<Field, string> = { date: "date", time: "time", place: "place", person: "name", title: "title" };
 
 // ------------------------------------------------------------------------------------------------ actions
+/** Listed by the fixture but not built anywhere: the message is made from the approved fields and can't be reworded. */
+export const UNSUPPORTED_ACTIONS: ActionKind[] = ["edit_draft"];
+export function shownActions(o: OccurrenceView): Action[] {
+  return o.actions.filter((a) => !UNSUPPORTED_ACTIONS.includes(a.kind));
+}
+
 const PRIMARY_ORDER: ActionKind[] = ["review_revision", "share_draft", "record_check", "prepare_draft", "confirm_self"];
 
 /** The single indigo action: the first permitted, enabled one in priority order. */
@@ -329,6 +343,24 @@ export function nextState(kind: ActionKind, o: OccurrenceView): string | null {
 /** One history for Today's disclosure and the Activity tab, so the two never disagree. */
 export function activityFor(view: TodayView): ActivityEntry[] {
   return view.lead?.draft.state === "handed_to_share" ? FIXTURE_05_ACTIVITY.entries : view.history;
+}
+/** The Activity tab. The busy day shows the fixture's whole day; every other state shows the same rows as Today. */
+export function activityTabFor(view: TodayView): ActivityEntry[] {
+  return view === FIXTURE_05.busyDay ? FIXTURE_05_ACTIVITY_FULL.entries : activityFor(view);
+}
+
+/** A deadline's reminder, in words. Says plainly when there is none and why. */
+export function deadlineReminderText(d: DeadlineRow, zone: Zone): string {
+  const r = d.reminder;
+  if (r.state === "scheduled" && r.at?.utc) return `Reminder set for ${when(r.at.utc, zone)}`;
+  if (r.state === "not_permitted") return "No reminder: notifications are off for this app";
+  if (r.state === "cancelled") return "Reminder cancelled";
+  if (r.state === "past") return "The reminder time has passed";
+  if (r.state === "unavailable") return "No reminder: this device can't set one";
+  return "No reminder";
+}
+export function dueText(d: DeadlineRow): string {
+  return `${dayLabel(d.due.date)}${d.due.time ? `, ${clock(d.due.time)}` : ""}`;
 }
 
 export type WeekBlock =
@@ -398,17 +430,28 @@ export function noticeFor(view: TodayView): Notice {
         lines: [
           first?.lastReceivedAt ? `Last message from ${first.label}: ${when(first.lastReceivedAt, view)}.` : "A source has gone quiet.",
           ...(first?.lastCheckedAt ? [`It last checked in ${when(first.lastCheckedAt, view)}.`] : []),
+          "What's below is the last I knew, not today's news.",
         ],
         tone: "stale",
         agendaLabel: "Last known",
       };
-    case "disconnected":
-      return {
-        headline: "Nothing is connected",
-        lines: ["I can't see changes until you add a message or connect a source."],
-        tone: "stale",
-        agendaLabel: null,
-      };
+    case "disconnected": {
+      // A phone-only parent is never told to connect anything: only a connected source can be "not connected".
+      const lost = view.sources.find((x) => x.mode === "connected");
+      return lost
+        ? {
+            headline: `${lost.label} isn't connected`,
+            lines: [`I can't see changes from ${lost.label} until it's back.`, "You can still add a message yourself."],
+            tone: "stale",
+            agendaLabel: null,
+          }
+        : {
+            headline: "No messages added yet",
+            lines: ["I only know about messages you add.", "Add one to see what it changes today."],
+            tone: "stale",
+            agendaLabel: null,
+          };
+    }
     case "loading":
       return { headline: "Checking today…", lines: [], tone: "stale", agendaLabel: null };
     case "error":
@@ -416,4 +459,53 @@ export function noticeFor(view: TodayView): Notice {
     case "decision":
       return { headline: "Today", lines: [], tone: "quiet", agendaLabel: "Today" };
   }
+}
+
+// ------------------------------------------------------------------------------------------------ preview-only copy
+/** Made-up copy for results of reading a message that contract today/1 does not carry yet. */
+export interface ReadNote {
+  headline: string;
+  lines: string[];
+  blocking: boolean; // false: the card is still shown and usable
+}
+export const READ_NOTES: Record<"unreadable" | "nothingFound" | "modelUnavailable", ReadNote> = {
+  unreadable: {
+    headline: "I couldn't read that message",
+    lines: ["It was empty, or it wasn't text.", "Nothing was added or changed."],
+    blocking: true,
+  },
+  nothingFound: {
+    headline: "Nothing in that message changes your week",
+    lines: ["I looked for a time, a date or a cancellation and found none.", "Nothing was added to today or your week."],
+    blocking: true,
+  },
+  modelUnavailable: {
+    headline: "Read with the built-in rules only",
+    lines: ["Apple's on-device model isn't available right now, so this wasn't double-checked.", "Compare the time and place with the message."],
+    blocking: false,
+  },
+};
+
+/** The app's own native screen (ios/App/App/MainViewController.swift), quoted for reference. */
+export const OFFLINE_REFERENCE = {
+  headline: "You're offline",
+  body: "NeuralConnexions needs a connection to open. Your week is still saved on this phone.",
+  action: "Try again",
+} as const;
+
+export const SOURCE_KIND: Record<SourceRef["kind"], string> = {
+  shared: "Shared from another app",
+  pasted: "Pasted by you",
+  photo: "A photo, in Your week",
+  fixture: "Made-up example",
+};
+
+/** One source's health, in words, for the Sources sheet. */
+export function sourceHealthText(s: SourceHealth, zone: Zone): string {
+  const heard = s.lastReceivedAt ? `Last message ${when(s.lastReceivedAt, zone)}.` : "No messages yet.";
+  if (s.mode === "manual") return `Messages you add. I check nothing myself. ${heard}`;
+  const checked = s.lastCheckedAt ? when(s.lastCheckedAt, zone) : null;
+  if (s.state === "fresh") return `Connected${checked ? `, checked in ${checked}` : ""}. ${heard}`;
+  if (s.state === "disconnected") return `Not connected. ${heard}`;
+  return `Gone quiet${checked ? `: last checked in ${checked}` : ""}. ${heard}`;
 }
