@@ -1048,6 +1048,12 @@ function SettingsSheet({
                 Check the message reader
               </Link>
               <Link
+                to="/today"
+                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
+              >
+                Today (pilot: changes, messages and reminders, no account needed)
+              </Link>
+              <Link
                 to="/labs/offline-proof"
                 className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
               >

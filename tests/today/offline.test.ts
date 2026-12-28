@@ -129,7 +129,7 @@ describe("offline proof: notice 73", () => {
     });
     expect(headsUpsFor(s, AT)).toEqual([
       {
-        id: "proof-maya-drama@2027-01-12",
+        id: "nc.headsup.proof-maya-drama@2027-01-12",
         at: "2027-01-12T14:15",
         title: "Maya: collect at 3:15 pm",
         body: "Drama club is cancelled. Main gate.",

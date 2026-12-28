@@ -144,21 +144,21 @@ export function messageId(text: string): string {
   }
   return `m-${h.toString(16).padStart(8, "0")}`;
 }
-const GENERIC = new Set(
+export const GENERIC = new Set(
   "club class classes lesson lessons session sessions practice training group after school today cancelled canceled collect from the main gate tonight this".split(
     " ",
   ),
 );
-const stems = (s: string) =>
+export const stems = (s: string) =>
   new Set(
     s
       .toLowerCase()
       .split(/[^a-z]+/)
       .filter((w) => w.length >= 3 && !GENERIC.has(w)),
   );
-const PLACE =
+export const PLACE =
   /\b(?:at|from)\s+(?:the\s+)?((?:[\w'’-]+\s+){0,3}?(?:gate|door|entrance|office|hall|playground|reception|car park|pitch|field))\b/i;
-const BEFORE =
+export const BEFORE =
   /\b(?:instead of|rather than|not|was|moved from)\s+(?:the\s+)?(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm))\b/i;
 
 // ------------------------------------------------------------------------------------------------- state
@@ -643,7 +643,7 @@ export function headsUpsFor(s: OfflineState, now: string): HeadsUpItem[] {
     .map((o) => {
       const x = s.series.find((y) => y.id === o.seriesId)!;
       return {
-        id: `proof-${o.id}`,
+        id: `nc.headsup.proof-${o.id}`, // the HeadsUp plugin only sets ids with this prefix
         at: o.reminder.at!,
         title: `${x.child}: collect at ${clock12(o.time)}`,
         body: o.cancelled ? `${x.title} is cancelled. ${cap(o.place)}.` : `${x.title}, ${o.place}.`,

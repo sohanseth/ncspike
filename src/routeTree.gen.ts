@@ -16,6 +16,7 @@ import { Route as FamilyRouteImport } from './routes/family'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LinkRouteImport } from './routes/link'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as TodayRouteImport } from './routes/today'
 import { Route as FamilyPrivacyRouteImport } from './routes/family_.privacy'
 import { Route as LabsOfflineProofRouteImport } from './routes/labs.offline-proof'
 import { Route as PreviewTodayRouteImport } from './routes/preview.today'
@@ -89,6 +90,11 @@ const LinkRoute = LinkRouteImport.update({
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TodayRoute = TodayRouteImport.update({
+  id: '/today',
+  path: '/today',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FamilyPrivacyRoute = FamilyPrivacyRouteImport.update({
@@ -300,6 +306,7 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/today': typeof TodayRoute
   '/family/privacy': typeof FamilyPrivacyRoute
   '/labs/offline-proof': typeof LabsOfflineProofRoute
   '/preview/today': typeof PreviewTodayRoute
@@ -348,6 +355,7 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/today': typeof TodayRoute
   '/family/privacy': typeof FamilyPrivacyRoute
   '/labs/offline-proof': typeof LabsOfflineProofRoute
   '/preview/today': typeof PreviewTodayRoute
@@ -397,6 +405,7 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/link': typeof LinkRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/today': typeof TodayRoute
   '/family_/privacy': typeof FamilyPrivacyRoute
   '/labs/offline-proof': typeof LabsOfflineProofRoute
   '/preview/today': typeof PreviewTodayRoute
@@ -447,6 +456,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/link'
     | '/reset-password'
+    | '/today'
     | '/family/privacy'
     | '/labs/offline-proof'
     | '/preview/today'
@@ -495,6 +505,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/link'
     | '/reset-password'
+    | '/today'
     | '/family/privacy'
     | '/labs/offline-proof'
     | '/preview/today'
@@ -543,6 +554,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/link'
     | '/reset-password'
+    | '/today'
     | '/family_/privacy'
     | '/labs/offline-proof'
     | '/preview/today'
@@ -592,6 +604,7 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LinkRoute: typeof LinkRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  TodayRoute: typeof TodayRoute
   FamilyPrivacyRoute: typeof FamilyPrivacyRoute
   LabsOfflineProofRoute: typeof LabsOfflineProofRoute
   PreviewTodayRoute: typeof PreviewTodayRoute
@@ -679,6 +692,13 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/today': {
+      id: '/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof TodayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/family_/privacy': {
@@ -1000,6 +1020,7 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   LinkRoute: LinkRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  TodayRoute: TodayRoute,
   FamilyPrivacyRoute: FamilyPrivacyRoute,
   LabsOfflineProofRoute: LabsOfflineProofRoute,
   PreviewTodayRoute: PreviewTodayRoute,

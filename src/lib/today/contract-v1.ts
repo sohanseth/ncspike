@@ -325,6 +325,8 @@ export interface Intent {
   correction?: { field: Field; value: string; scope: "occurrence" | "series" };
   check?: { statement: ManualCheck["statement"]; helperLabel?: string };
   shareResult?: "handed" | "cancelled";
+  /** Typed by the parent before sharing, only for their own follow-up reminder ("Check whether Alex replied"). */
+  recipient?: string;
 }
 export type IntentResult =
   | { ok: true; revision: number }
