@@ -75,6 +75,7 @@ export interface PilotPending {
   reason: string | null;
   quote: string;
   uncertain: Partial<Record<Field, string>>;
+  whoOptions?: string[] | null;
 }
 export interface PilotOccurrence {
   id: string;
@@ -108,6 +109,10 @@ export interface PilotOccurrence {
   /** On a weekly thing's usual day, after the parent moved that session to another day: the occurrence it moved to.
    *  The usual day then shows "moved to Thu 14 Jan" instead of its usual time. */
   movedTo?: string | null;
+  /** B5: the message matched more than one weekly thing by time alone and named none of them. These are the
+   *  candidates' series ids. Until the parent picks one (Change → name), the card names nobody, and Prepare message
+   *  and I'll collect stay blocked. */
+  whoOptions?: string[] | null;
 }
 export interface ReviewItem {
   id: string;
@@ -284,6 +289,13 @@ function seriesOf(s: PilotState, id: string | null): PilotSeries | null {
   const o = s.overrides[id] || {};
   return { ...x, time: o.time ?? x.time, place: o.place ?? x.place, title: o.title ?? x.title };
 }
+/** How a weekly thing is offered when the parent has to choose: "Maya · drama club". */
+export const whoLabel = (x: PilotSeries) => names(x, false).rowTitle;
+/** While B5's question is open the card names no child and no activity. */
+const unnamed = (pickup: boolean) =>
+  pickup
+    ? { title: "A pickup", rowTitle: "Who? · pickup" }
+    : { title: "One of your weekly things", rowTitle: "Who? · weekly thing" };
 function names(x: PilotSeries, pickup: boolean): { title: string; rowTitle: string } {
   const what = pickup ? "pickup" : lower(x.title);
   return x.child
@@ -380,6 +392,7 @@ interface Linked {
   reason: string | null;
   quote: string;
   uncertain: Partial<Record<Field, string>>;
+  whoOptions: string[];
 }
 /** What the reader found, linked to the parent's own weekly things. The rest waits for review. */
 export function link(found: Found[], s: PilotState): { linked: Linked[]; rest: Found[] } {
@@ -396,9 +409,12 @@ export function link(found: Found[], s: PilotState): { linked: Linked[]; rest: F
     const before = to24(timed.map((f) => BEFORE.exec(f.quote)?.[1]).find(Boolean));
     const words = stems(items.map((f) => `${f.title} ${f.quote}`).join(" "));
     const all = s.series.map((x) => seriesOf(s, x.id)!);
-    const series =
-      all.find((x) => [...stems(x.title)].some((w) => words.has(w))) ||
-      all.find((x) => before && x.time === before && x.weekdays.includes(weekdayOf(date)));
+    const named = all.find((x) => [...stems(x.title)].some((w) => words.has(w)));
+    // B5: matched by time alone. With more than one weekly thing at that time, the message could mean any of them.
+    const byTime = before
+      ? all.filter((x) => x.time === before && x.weekdays.includes(weekdayOf(date)))
+      : [];
+    const series = named || byTime[0];
     if (!series || (!closures.length && !timed.length)) {
       rest.push(...items);
       continue;
@@ -412,6 +428,11 @@ export function link(found: Found[], s: PilotState): { linked: Linked[]; rest: F
       uncertain.time = `The message says instead of ${clock12(before)}; you have ${clock12(series.time)}.`;
     if (times.length > 1)
       uncertain.time = `The message gives ${times.map((t) => clock12(t!)).join(" and ")}. Which is right?`;
+    const whoOptions = !named && byTime.length > 1 ? byTime.map((x) => x.id) : [];
+    if (whoOptions.length)
+      uncertain.person = `${byTime.length} of your weekly things are at ${clock12(before!)} on ${
+        DAY_NAMES[weekdayOf(date)]
+      }s: ${byTime.map(whoLabel).join(" and ")}. The message names neither. Which one does it mean?`;
     linked.push({
       series,
       date,
@@ -422,6 +443,7 @@ export function link(found: Found[], s: PilotState): { linked: Linked[]; rest: F
       reason: closures[0]?.quote ?? pickup?.quote ?? null,
       quote: [...new Set([...closures, ...(pickup ? [pickup] : [])].map((f) => f.quote))].join(" "),
       uncertain,
+      whoOptions,
     });
   }
   return { linked, rest };
@@ -504,6 +526,7 @@ export function addMessage(
         reason: l.reason,
         quote: l.quote,
         uncertain: l.uncertain,
+        whoOptions: l.whoOptions.length ? l.whoOptions : null,
       };
       const waiting = { ...occ, pending };
       next = put(next, waiting);
@@ -518,10 +541,12 @@ export function addMessage(
       );
       continue;
     }
+    const who = l.whoOptions.length > 0;
     const changed: PilotOccurrence = {
       ...occ,
       kind: "event",
-      ...names(l.series, pickup),
+      ...(who ? unnamed(pickup) : names(l.series, pickup)),
+      ...(who ? { personLabel: null, shareName: null, whoOptions: l.whoOptions } : {}),
       revision: occ.revision + 1,
       slot: after,
       place: l.place ?? occ.place,
@@ -629,14 +654,15 @@ export function actionsFor(o: PilotOccurrence): Allowed[] {
       ...(o.undo ? ok("undo") : []),
     ];
   const unsure = firstUncertain(o);
-  const blocked = unsure
-    ? `Set the ${FIELD_WORD[unsure]} first`
-    : !o.slot.time
-      ? "Set the time first"
+  const why = o.whoOptions?.length
+    ? "Choose which one it's for first"
+    : unsure
+      ? `Set the ${FIELD_WORD[unsure]} first`
       : null;
+  const blocked = why ?? (!o.slot.time ? "Set the time first" : null);
   return [
     { kind: "prepare_draft", disabledReason: blocked },
-    { kind: "confirm_self", disabledReason: unsure ? `Set the ${FIELD_WORD[unsure]} first` : null },
+    { kind: "confirm_self", disabledReason: why },
     ...ok("correct", "open_source", "dismiss"),
     ...(o.undo ? ok("undo") : []),
   ];
@@ -1008,6 +1034,14 @@ export function applyIntent(s: PilotState, intent: Intent, c: Ctx): Result {
         uncertain: p.uncertain,
         pending: null,
         movedTo: null,
+        ...(p.whoOptions?.length
+          ? {
+              ...unnamed(/pickup/i.test(o.title)),
+              personLabel: null,
+              shareName: null,
+              whoOptions: p.whoOptions,
+            }
+          : {}),
       };
       const t = after?.time ? clock12(after.time) : "cancelled";
       return done(
@@ -1025,7 +1059,14 @@ export function applyIntent(s: PilotState, intent: Intent, c: Ctx): Result {
     case "correct": {
       const k = intent.correction;
       if (!k) return refuse(s, "invalid", o);
-      if (validCorrection(k.field, k.value, today, s.people)) return refuse(s, "invalid", o);
+      const choosingWho = k.field === "person" && !!o.whoOptions?.length;
+      const whoSeries = choosingWho
+        ? o
+            .whoOptions!.map((id) => seriesOf(s, id))
+            .find((x) => x && whoLabel(x) === k.value.trim())
+        : undefined;
+      if (choosingWho ? !whoSeries : validCorrection(k.field, k.value, today, s.people))
+        return refuse(s, "invalid", o);
       if (k.scope === "series" && !o.seriesId) return refuse(s, "invalid", o);
       const v = k.value.trim();
       const before =
@@ -1048,8 +1089,33 @@ export function applyIntent(s: PilotState, intent: Intent, c: Ctx): Result {
           title: v,
           rowTitle: occ.personLabel ? `${occ.personLabel} · ${lower(v)}` : v,
         };
-      if (k.field === "person") occ = { ...occ, personLabel: v || null, shareName: v || null };
+      if (k.field === "person" && !choosingWho)
+        occ = { ...occ, personLabel: v || null, shareName: v || null };
       let next = s;
+      if (choosingWho && whoSeries) {
+        // B5: the parent picked which weekly thing the message meant. The change moves onto that one; the one it was
+        // first filed under goes back to its usual details.
+        const id = `${whoSeries.id}@${o.date}`;
+        const there = s.occurrences[id];
+        if (id !== o.id && there && !pristine(there)) return refuse(s, "invalid", o);
+        const rest = { ...s.occurrences };
+        delete rest[o.id];
+        next = { ...s, occurrences: rest };
+        const base = occurrenceOf({ ...s, occurrences: {} }, whoSeries.id, o.date);
+        occ = {
+          ...occ,
+          id,
+          seriesId: whoSeries.id,
+          ...names(whoSeries, /pickup/i.test(o.title)),
+          personLabel: whoSeries.child,
+          shareName: whoSeries.child,
+          usual: base.usual,
+          change: occ.change
+            ? { ...occ.change, before: { date: o.date, time: base.usual?.time ?? null } }
+            : null,
+          whoOptions: null,
+        };
+      }
       if (k.field === "date") {
         const id = o.seriesId ? `${o.seriesId}@${v}` : o.id.replace(/@\d{4}-\d{2}-\d{2}$/, `@${v}`);
         const there = s.occurrences[id];

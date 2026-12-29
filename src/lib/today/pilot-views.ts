@@ -33,6 +33,7 @@ import {
   type PilotOccurrence,
   type PilotState,
   type Slot,
+  whoLabel,
 } from "./pilot";
 
 export const CALENDAR_FRESH_MIN = 30;
@@ -415,23 +416,94 @@ export function correctionView(
         choices: null,
         required: false,
       },
-      ...(s.people.length
+      ...(o.whoOptions?.length
         ? [
             {
+              // B5: which weekly thing the message means, offered by name ("Maya · drama club").
               field: "person" as const,
-              value: o.personLabel,
+              value: null,
               fromMessage: null,
               uncertain: u("person"),
               input: "choice" as const,
-              choices: s.people,
-              required: false,
+              choices: o.whoOptions
+                .map((id) => s.series.find((x) => x.id === id))
+                .filter((x): x is NonNullable<typeof x> => !!x)
+                .map(whoLabel),
+              required: true,
             },
           ]
-        : []),
+        : s.people.length
+          ? [
+              {
+                field: "person" as const,
+                value: o.personLabel,
+                fromMessage: null,
+                uncertain: u("person"),
+                input: "choice" as const,
+                choices: s.people,
+                required: false,
+              },
+            ]
+          : []),
     ],
     scopes: o.seriesId ? ["occurrence", "series"] : ["occurrence"],
     defaultScope: "occurrence",
     wrongReasons: ["date", "name", "notReal"],
     source,
   };
+}
+
+// ------------------------------------------------------------------------------------------------- Your week (B4)
+/** What Today knows about one of Your week's weekly things on one day. */
+export interface YourWeekMark {
+  /** The time Today has now (HH:mm), when it moved. */
+  time: string | null;
+  /** The usual time, when it moved. */
+  was: string | null;
+  text: string;
+}
+
+/** B4 (review 08): Your week shows what Today changed, read from Today's own store, so the two never disagree.
+ *  Keyed by Your week's thing id and the day: `${thingId}@${date}`. Only Your week's own weekly things are marked. */
+export function yourWeekMarks(s: PilotState, today: string): Record<string, YourWeekMark> {
+  const out: Record<string, YourWeekMark> = {};
+  const thingOf = (seriesId: string | null | undefined) =>
+    seriesId && seriesId.startsWith("yw-") ? seriesId.slice(3) : null;
+  for (const o of Object.values(s.occurrences)) {
+    if (o.resolution.choice === "dismissed") continue;
+    if (o.whoOptions?.length) {
+      for (const id of o.whoOptions) {
+        const t = thingOf(id);
+        if (t)
+          out[`${t}@${o.date}`] = {
+            time: null,
+            was: null,
+            text: "A message may change this: see Today",
+          };
+      }
+      continue;
+    }
+    const t = thingOf(o.seriesId);
+    if (!t) continue;
+    const key = `${t}@${o.date}`;
+    const when = o.date === today ? "today" : "";
+    if (o.movedTo) {
+      out[key] = {
+        time: null,
+        was: null,
+        text: `Moved to ${shortDay(o.movedTo.slice(-10))}: see Today`,
+      };
+    } else if (o.change?.kind === "cancelled") {
+      out[key] = { time: null, was: null, text: `Cancelled${when ? " today" : ""}: see Today` };
+    } else if (o.change?.kind === "moved" && o.slot.time && o.slot.time !== o.change.before?.time) {
+      out[key] = {
+        time: o.slot.time,
+        was: o.change.before?.time ?? null,
+        text: `Changed${when ? " today" : ""}: see Today`,
+      };
+    } else if (o.pending) {
+      out[key] = { time: null, was: null, text: "A newer message is waiting: see Today" };
+    }
+  }
+  return out;
 }

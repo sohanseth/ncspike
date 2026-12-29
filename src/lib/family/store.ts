@@ -568,7 +568,39 @@ export function tidy(f: Family, today: string): Family {
 export function forgetEverything(kv: KeyValue | null = storage()): void {
   try {
     kv?.setItem(FAMILY_KEY, JSON.stringify(emptyFamily()));
+    kv?.setItem(DEVELOPER_KEY, "");
   } catch {
     /* nothing more to do */
   }
+}
+
+// ------------------------------------------------------------------------------------------------- developer options
+/** B3 (review 08): the pilot app has no way into the earlier cloud app. The founder's own checks (the message reader
+ *  check and the offline proof) sit behind developer options, turned on by tapping the version line seven times. */
+export const DEVELOPER_KEY = "nc.developer.v1";
+export const DEVELOPER_TAPS = 7;
+export const DEVELOPER_WINDOW_MS = 4000;
+
+export function isDeveloper(kv: KeyValue | null = storage()): boolean {
+  try {
+    return kv?.getItem(DEVELOPER_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function setDeveloper(on: boolean, kv: KeyValue | null = storage()): void {
+  try {
+    kv?.setItem(DEVELOPER_KEY, on ? "on" : "");
+  } catch {
+    /* storage switched off: developer options stay off */
+  }
+}
+
+/** Counts taps on the version line. Returns the taps to keep, and whether the seventh landed inside the window. */
+export function tapVersion(taps: number[], now: number): { taps: number[]; toggle: boolean } {
+  const recent = [...taps, now].filter((t) => now - t <= DEVELOPER_WINDOW_MS);
+  return recent.length >= DEVELOPER_TAPS
+    ? { taps: [], toggle: true }
+    : { taps: recent, toggle: false };
 }

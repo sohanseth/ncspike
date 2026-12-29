@@ -251,7 +251,7 @@ export function LiveCorrectionSheet({
                 onChange={(e) => setValues({ ...values, [f.field]: e.target.value })}
                 className={`mt-1 ${input}`}
               >
-                <option value="">Nobody in particular</option>
+                <option value="">{f.required ? "Choose one" : "Nobody in particular"}</option>
                 {(f.choices ?? []).map((c) => (
                   <option key={c} value={c}>
                     {c}

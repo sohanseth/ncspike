@@ -132,14 +132,6 @@ function FamilyPrivacy() {
           </p>
         </Part>
 
-        <Part title="Labs">
-          <p>
-            Under Settings, Labs opens the earlier NeuralConnexions app. It needs an account and
-            works differently; its own Privacy page explains how. Nothing in your week is shared
-            with it.
-          </p>
-        </Part>
-
         <Part title="Questions">
           <p>
             Write to the feedback address shown for NeuralConnexions in the TestFlight app, or ask

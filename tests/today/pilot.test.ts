@@ -16,6 +16,7 @@ import {
   notificationsFor,
   parse,
   reviewItem,
+  seriesFromYourWeek,
   serialise,
   todayOf,
   withExample,
@@ -28,8 +29,10 @@ import {
   correctionView,
   todayView,
   weekView,
+  yourWeekMarks,
   type CalendarSnapshot,
 } from "@/lib/today/pilot-views";
+import { startMinutes } from "@/lib/family/store";
 import { openSpace, saveSpace, switchSpace, type TodayDevice } from "@/lib/today/pilot-device";
 
 const OCC = "example-maya-drama@2027-01-12";
@@ -663,5 +666,168 @@ describe("pilot: moving a weekly activity to another day (found by Lovable's sca
     expect(
       days.find((x) => x.date === "2027-01-12")!.rows.map((x) => [x.slot.time, x.changed]),
     ).toEqual([["16:00", false]]);
+  });
+});
+
+describe("pilot: B5, two weekly things at one time and a message that names neither (review 08)", () => {
+  const LEO = "yw-leo-swim@2027-01-12";
+  const MAYA = "example-maya-drama@2027-01-12";
+  const twoAtFour = () =>
+    withSeries(
+      start(),
+      ["Leo"],
+      [
+        {
+          id: "yw-leo-swim",
+          title: "Swimming",
+          child: "Leo",
+          weekdays: [1],
+          time: "16:00",
+          place: null,
+          origin: "your_week",
+        },
+      ],
+    );
+  const UNNAMED = "Please collect children at 3:15 pm instead of 4:00 pm today.";
+
+  it("34: names no child, asks which one, and blocks Prepare message and I'll collect", async () => {
+    const s = (await add(twoAtFour(), UNNAMED)).state;
+    const o = s.occurrences[LEO];
+    expect(o).toMatchObject({
+      title: "One of your weekly things",
+      rowTitle: "Who? · weekly thing",
+      personLabel: null,
+      shareName: null,
+      whoOptions: ["yw-leo-swim", "example-maya-drama"],
+      slot: { time: "15:15" },
+    });
+    expect(o.uncertain.person).toContain("Leo · swimming and Maya · drama club");
+    const v = todayView(s, C());
+    const lead = v.lead!;
+    expect(lead.actions.find((a) => a.kind === "prepare_draft")?.disabledReason).toBe(
+      "Choose which one it's for first",
+    );
+    expect(lead.actions.find((a) => a.kind === "confirm_self")?.disabledReason).toBe(
+      "Choose which one it's for first",
+    );
+    const person = correctionView(s, LEO, C())!.fields.find((f) => f.field === "person")!;
+    expect(person).toMatchObject({
+      choices: ["Leo · swimming", "Maya · drama club"],
+      required: true,
+      value: null,
+    });
+    expect(s.occurrences[MAYA]).toBeUndefined();
+  });
+
+  it("35: choosing Maya moves the change to Maya's drama club; Leo's swimming stays at 4:00 pm", async () => {
+    let s = (await add(twoAtFour(), UNNAMED)).state;
+    expect(
+      act(
+        s,
+        "correct",
+        C(),
+        { correction: { field: "person", value: "Nobody", scope: "occurrence" } },
+        LEO,
+      ).result,
+    ).toMatchObject({ ok: false });
+    s = ok(
+      act(
+        s,
+        "correct",
+        C(),
+        { correction: { field: "person", value: "Maya · drama club", scope: "occurrence" } },
+        LEO,
+      ),
+    );
+    expect(s.occurrences[LEO]).toBeUndefined();
+    expect(s.occurrences[MAYA]).toMatchObject({
+      title: "Maya's drama club",
+      personLabel: "Maya",
+      shareName: "Maya",
+      whoOptions: null,
+      slot: { time: "15:15" },
+      change: { kind: "moved", before: { time: "16:00" }, after: { time: "15:15" } },
+    });
+    expect(s.occurrences[MAYA].uncertain.person).toBeUndefined();
+    const prepare = todayView(s, C()).lead!.actions.find((a) => a.kind === "prepare_draft");
+    expect(prepare?.disabledReason).toBeNull();
+    const tuesday = weekView(s, C()).days.find((d) => d.date === "2027-01-12")!;
+    const rows = tuesday.rows.map((r) => `${r.slot.time} ${r.title}`);
+    expect(rows).toContain("16:00 Leo · swimming");
+    expect(rows).toContain("15:15 Maya · drama club");
+  });
+
+  it("36: a message that names the club still goes straight to it, with no question", async () => {
+    const s = (await add(twoAtFour(), EXAMPLE_NOTICE)).state;
+    expect(s.occurrences[MAYA].title).toBe("Maya's pickup");
+    expect(s.occurrences[MAYA].whoOptions).toBeUndefined();
+    expect(s.occurrences[MAYA].uncertain.person).toBeUndefined();
+    expect(s.occurrences[LEO]).toBeUndefined();
+  });
+
+  it("37: with only one weekly thing at that time, the same message needs no question", async () => {
+    const s = (await add(start(), UNNAMED)).state;
+    expect(s.occurrences[MAYA]).toMatchObject({ title: "Maya's drama club" });
+    expect(s.occurrences[MAYA].whoOptions).toBeUndefined();
+  });
+});
+
+describe("pilot: B4, Your week shows what Today changed (review 08)", () => {
+  const children = [{ id: "c-maya", name: "Maya" }];
+  const things = [
+    {
+      id: "t-drama",
+      type: "weekly",
+      title: "Drama club",
+      childId: "c-maya",
+      weekdays: [1],
+      time: "4pm",
+    },
+  ];
+  const fromYourWeek = () =>
+    withSeries(emptyPilot(), ["Maya"], seriesFromYourWeek(things, children, startMinutes));
+
+  it("38: after notice 73, Your week's Tuesday row says 3:15 pm, was 4:00 pm", async () => {
+    const s = (await add(fromYourWeek(), EXAMPLE_NOTICE)).state;
+    expect(yourWeekMarks(s, "2027-01-12")).toEqual({
+      "t-drama@2027-01-12": { time: "15:15", was: "16:00", text: "Changed today: see Today" },
+    });
+    // Next week is unchanged
+    expect(yourWeekMarks(s, "2027-01-12")["t-drama@2027-01-19"]).toBeUndefined();
+  });
+
+  it("39: nothing is marked once the parent says it isn't real", async () => {
+    let s = (await add(fromYourWeek(), EXAMPLE_NOTICE)).state;
+    s = ok(act(s, "dismiss", C(), {}, "yw-t-drama@2027-01-12"));
+    expect(yourWeekMarks(s, "2027-01-12")).toEqual({});
+  });
+
+  it("40: while B5's question is open, every candidate is marked, and none with a time", async () => {
+    const two = [
+      ...things,
+      {
+        id: "t-swim",
+        type: "weekly",
+        title: "Swimming",
+        childId: "c-leo",
+        weekdays: [1],
+        time: "4pm",
+      },
+    ];
+    const kids = [...children, { id: "c-leo", name: "Leo" }];
+    const base = withSeries(
+      emptyPilot(),
+      ["Maya", "Leo"],
+      seriesFromYourWeek(two, kids, startMinutes),
+    );
+    const s = (await add(base, "Please collect children at 3:15 pm instead of 4:00 pm today."))
+      .state;
+    const m = yourWeekMarks(s, "2027-01-12");
+    expect(Object.keys(m).sort()).toEqual(["t-drama@2027-01-12", "t-swim@2027-01-12"]);
+    expect(
+      Object.values(m).every(
+        (x) => x.time === null && x.text === "A message may change this: see Today",
+      ),
+    ).toBe(true);
   });
 });

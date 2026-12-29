@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["./**/*.ts", "../../tests/prototypes/founder-brief/**/*.ts"],
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2022", "DOM"],
+    "paths": {}
+  }
+}

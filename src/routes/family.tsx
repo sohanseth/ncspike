@@ -34,6 +34,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type { Found, ModelCall } from "@/lib/reader/family-engine";
+import { useAuth } from "@/lib/auth-context";
+import { clock12 } from "@/lib/today/offline";
+import { contextFor, type PilotState } from "@/lib/today/pilot";
+import { openSpace, todayDevice } from "@/lib/today/pilot-device";
+import { yourWeekMarks, type YourWeekMark } from "@/lib/today/pilot-views";
 import {
   appleModel,
   forgetShared,
@@ -77,6 +82,9 @@ import {
   tidy,
   toDo,
   updateThing,
+  isDeveloper,
+  setDeveloper,
+  tapVersion,
   weekFrom,
   type Child,
   type Colour,
@@ -317,7 +325,18 @@ function CheckFound({
 }
 
 // ------------------------------------------------------------------------------------------------ the week
-function ThingRow({ t, child, onOpen }: { t: Thing; child?: Child; onOpen: (t: Thing) => void }) {
+function ThingRow({
+  t,
+  child,
+  onOpen,
+  mark,
+}: {
+  t: Thing;
+  child?: Child;
+  onOpen: (t: Thing) => void;
+  /** B4: what Today changed for this weekly thing on this day. */
+  mark?: YourWeekMark;
+}) {
   return (
     <li>
       <button
@@ -326,14 +345,29 @@ function ThingRow({ t, child, onOpen }: { t: Thing; child?: Child; onOpen: (t: T
         className="flex w-full items-start gap-3 rounded-xl px-2 py-2 text-left active:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="w-16 shrink-0 pt-0.5 text-sm tabular-nums text-muted-foreground">
-          {t.time || (t.type === "weekly" ? "Weekly" : "")}
+          {mark?.time ? (
+            <span className="font-semibold text-foreground">{clock12(mark.time)}</span>
+          ) : (
+            t.time || (t.type === "weekly" ? "Weekly" : "")
+          )}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block leading-snug">{t.title}</span>
+          {mark?.was && (
+            <span className="block text-sm text-muted-foreground">Was {clock12(mark.was)}</span>
+          )}
           {t.bring && <span className="block text-sm text-muted-foreground">Bring {t.bring}</span>}
         </span>
         <ChildMark child={child} />
       </button>
+      {mark && (
+        <Link
+          to="/today"
+          className="ml-[76px] block pb-2 text-sm font-medium text-[var(--brand-ink)] underline underline-offset-4"
+        >
+          {mark.text}
+        </Link>
+      )}
     </li>
   );
 }
@@ -390,11 +424,13 @@ function Week({
   today,
   childOf,
   onOpen,
+  marks,
 }: {
   family: Family;
   today: string;
   childOf: (t: Thing) => Child | undefined;
   onOpen: (t: Thing) => void;
+  marks: Record<string, YourWeekMark>;
 }) {
   const days = weekFrom(family, today);
   const tomorrow = days[1]?.date || "";
@@ -425,7 +461,13 @@ function Week({
               {(d.things.length > 0 || d.due.length > 0) && (
                 <ul className="mt-1">
                   {d.things.map((t) => (
-                    <ThingRow key={t.id} t={t} child={childOf(t)} onOpen={onOpen} />
+                    <ThingRow
+                      key={t.id}
+                      t={t}
+                      child={childOf(t)}
+                      onOpen={onOpen}
+                      mark={t.type === "weekly" ? marks[`${t.id}@${d.date}`] : undefined}
+                    />
                   ))}
                   {d.due.map((t) => (
                     <ThingRow
@@ -914,6 +956,12 @@ function SettingsSheet({
 }) {
   const [name, setName] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [developer, setDev] = useState(() => isDeveloper());
+  const taps = useRef<number[]>([]);
+  const toggleDeveloper = () => {
+    setDeveloper(!developer);
+    setDev(!developer);
+  };
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -1027,40 +1075,46 @@ function SettingsSheet({
             </Button>
           </section>
 
-          <section className="space-y-2">
-            <h3 className="font-medium">Labs</h3>
-            <p className="text-sm text-muted-foreground">
-              The earlier NeuralConnexions app, and a check of how well the phone reads messages.
-              They need an account: in the app, sign in with your email and password (Google sign-in
-              doesn't work inside apps).
-            </p>
-            <div className="flex flex-col gap-1 text-sm">
-              <Link
-                to="/workspace"
-                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
-              >
-                Open the earlier app
-              </Link>
-              <Link
-                to="/workspace/reader"
-                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
-              >
-                Check the message reader
-              </Link>
-              <Link
-                to="/today"
-                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
-              >
-                Today (pilot: changes, messages and reminders, no account needed)
-              </Link>
-              <Link
-                to="/labs/offline-proof"
-                className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
-              >
-                Offline proof (made-up data, no account needed)
-              </Link>
-            </div>
-          </section>
+          {developer ? (
+            <section className="space-y-2">
+              <h3 className="font-medium">Developer options</h3>
+              <p className="text-sm text-muted-foreground">
+                For the founder's own checks, with made-up data. Not part of the pilot.
+              </p>
+              <div className="flex flex-col gap-1 text-sm">
+                <Link
+                  to="/workspace/reader"
+                  className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
+                >
+                  Check the message reader (needs an account in the earlier app)
+                </Link>
+                <Link
+                  to="/labs/offline-proof"
+                  className="py-2 font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
+                >
+                  Offline proof (made-up data)
+                </Link>
+              </div>
+              <Button variant="outline" className="h-11 w-full" onClick={() => toggleDeveloper()}>
+                Turn off developer options
+              </Button>
+            </section>
+          ) : null}
+
+          <button
+            type="button"
+            className="block w-full py-2 text-center text-xs text-muted-foreground"
+            onClick={() => {
+              const r = tapVersion(taps.current, Date.now());
+              taps.current = r.taps;
+              if (r.toggle) toggleDeveloper();
+            }}
+          >
+            Version {version || "web"}
+          </button>
+          <p className="sr-only" aria-live="polite">
+            {developer ? "Developer options are on" : ""}
+          </p>
         </div>
 
         <AlertDialog open={confirm} onOpenChange={setConfirm}>
@@ -1174,6 +1228,26 @@ async function isNativeApp(): Promise<boolean> {
 
 function FamilyPage() {
   const [family, setFamily] = useState<Family | null>(null);
+  const { user } = useAuth();
+  const [todayState, setTodayState] = useState<PilotState | null>(null);
+  // B4: read Today's own store whenever Your week is shown, so a change made in Today shows here too.
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      const d = await todayDevice();
+      const r = await openSpace(d, contextFor(user?.id));
+      if (live) setTodayState(r.error ? null : r.state);
+    };
+    void load();
+    const onShow = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      live = false;
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [user?.id]);
   const [today, setToday] = useState("");
   const [plugins, setPlugins] = useState<NativePlugins>({});
   const [onPhone, setOnPhone] = useState(false);
@@ -1401,15 +1475,23 @@ function FamilyPage() {
             <h1 className="font-display text-[28px] leading-tight">{longDate(today)}</h1>
           </div>
           {family.setupDone && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="size-11 rounded-full p-0"
-              aria-label="Settings"
-              onClick={() => setSettings(true)}
-            >
-              <Settings className="size-5" aria-hidden />
-            </Button>
+            <div className="flex items-center gap-1">
+              <Link
+                to="/today"
+                className="flex h-11 items-center rounded-full px-3 text-sm font-medium text-[var(--brand-ink)] underline-offset-4 hover:underline"
+              >
+                Today
+              </Link>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="size-11 rounded-full p-0"
+                aria-label="Settings"
+                onClick={() => setSettings(true)}
+              >
+                <Settings className="size-5" aria-hidden />
+              </Button>
+            </div>
           )}
         </header>
 
@@ -1469,7 +1551,13 @@ function FamilyPage() {
               }}
             />
             {family.things.length > 0 && (
-              <Week family={shown} today={today} childOf={childOf} onOpen={setOpen} />
+              <Week
+                family={shown}
+                today={today}
+                childOf={childOf}
+                onOpen={setOpen}
+                marks={todayState && today ? yourWeekMarks(todayState, today) : {}}
+              />
             )}
             <Later items={later(shown, today)} childOf={childOf} onOpen={setOpen} />
           </div>

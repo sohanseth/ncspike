@@ -53,6 +53,7 @@ import {
   withSeries,
   type Ctx,
   type PilotState,
+  whoLabel,
 } from "@/lib/today/pilot";
 import {
   activityView,
@@ -353,6 +354,13 @@ function TodayLive() {
           : REFUSED[r.result.reason] || "Not saved.";
       s = r.state;
       if (ch.field === "date") id = id.replace(/@\d{4}-\d{2}-\d{2}$/, `@${ch.value}`); // as the store moves it
+      if (ch.field === "person" && o.whoOptions?.length) {
+        // B5: choosing which weekly thing it was moves the change onto that one
+        const x = s.series.find(
+          (y) => o.whoOptions!.includes(y.id) && whoLabel(y) === ch.value.trim(),
+        );
+        if (x) id = `${x.id}@${o.date}`;
+      }
     }
     void commit(s);
     setFocusId(null);
