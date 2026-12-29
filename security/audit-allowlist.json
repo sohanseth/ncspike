@@ -1,0 +1,48 @@
+{
+  "note": "Critical findings accepted for a limited time, each with a reason, an owner and a date by which it must be fixed. scripts/audit-gate.mjs fails on any critical finding not listed here, or listed past its date. See docs/36-dependency-audit.md.",
+  "reviewed": "2026-12-29",
+  "critical": [
+    {
+      "package": "@capacitor/android",
+      "reason": "No Android build is made or distributed; the pilot is iPhone only. iOS is already on 8.7.2.",
+      "owner": "Lovable (package.json, bun.lock), then Claude Code (package-lock.json)",
+      "fix": "@capacitor/android ^8.7.2",
+      "fixBy": "2027-01-12"
+    },
+    {
+      "package": "vite",
+      "reason": "Path traversal affects a running dev server only, not the built app. Lovable's preview runs a dev server; whether outsiders can reach it is unverified, so this is first.",
+      "owner": "Lovable (package.json, bun.lock), then Claude Code (package-lock.json, tests)",
+      "fix": "vite ^7.3.8 (patch release, same major)",
+      "fixBy": "2027-01-12"
+    },
+    {
+      "package": "cross-spawn",
+      "reason": "Windows only. Nothing here builds on Windows: macOS, Linux CI and Lovable's Linux.",
+      "owner": "Claude Code",
+      "fix": "comes with the parent updates; npm reports a fix within the same major",
+      "fixBy": "2027-01-12"
+    },
+    {
+      "package": "vitest",
+      "reason": "Test runner only. Never in the app. The UI server isn't used; the mocker issue needs a hostile test file.",
+      "owner": "Claude Code",
+      "fix": "vitest 4.1.12 or 5.x (major), with the full test run; move to devDependencies",
+      "fixBy": "2027-02-01"
+    },
+    {
+      "package": "@vitest/ui",
+      "reason": "Installed but never run: no script starts it. Removing it is enough.",
+      "owner": "Claude Code",
+      "fix": "remove the dependency, or upgrade with vitest",
+      "fixBy": "2027-02-01"
+    },
+    {
+      "package": "tinypool",
+      "reason": "Vitest's worker pool. Needs an attacker who can already change objects inside a test run.",
+      "owner": "Claude Code",
+      "fix": "comes with the vitest upgrade",
+      "fixBy": "2027-02-01"
+    }
+  ]
+}

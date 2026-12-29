@@ -55,7 +55,10 @@ const config: CapacitorConfig = {
     // The app is drawn by the server and its server functions use relative
     // addresses, so the phone app loads the published site — always over
     // HTTPS, never an unencrypted address on a home network.
-    url: "https://ncspike.lovable.app",
+    // Trailing slash: Capacitor's advice for GHSA-7h4g-wwcm-g79w, so look-alike hosts
+    // ("ncspike.lovable.app.example.com") and user-info URLs can't load with bridge access.
+    // 8.7.2 already fixes it; this is a second line of defence.
+    url: "https://ncspike.lovable.app/",
   },
 
   // Plugin-specific tuning. Each plugin we install must opt in here if it
