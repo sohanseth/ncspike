@@ -227,12 +227,34 @@ export function occurrencesOn(s: PilotState, date: string): PilotOccurrence[] {
     out.push(occurrenceOf(s, x.id, date));
   }
   for (const o of Object.values(s.occurrences)) if (!o.seriesId && o.date === date) out.push(o);
+  for (const o of Object.values(s.occurrences)) {
+    const x = o.seriesId ? s.series.find((y) => y.id === o.seriesId) : null;
+    if (x && o.date === date && !x.weekdays.includes(weekdayOf(date))) out.push(o); // moved to a day it doesn't meet
+  }
   for (const o of Object.values(s.occurrences))
     if (o.seriesId && o.date === date && !s.series.some((x) => x.id === o.seriesId)) out.push(o); // a series since removed
   return out.sort((a, b) => (a.slot.time ?? "99").localeCompare(b.slot.time ?? "99"));
 }
 
+const DAY3 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const shortDay = (d: string) =>
+  `${DAY3[weekdayOf(d)]} ${Number(d.slice(8))} ${MON3[Number(d.slice(5, 7)) - 1]}`;
+
 export function agendaRow(o: PilotOccurrence, tz: string): AgendaRow {
+  if (o.movedTo) {
+    return {
+      occurrenceId: o.id,
+      seriesId: o.seriesId,
+      revision: o.revision,
+      slot: wall(o.slot, tz),
+      title: `${o.rowTitle} moved to ${shortDay(o.movedTo.slice(-10))}`,
+      personLabel: o.personLabel,
+      changed: true,
+      wasTime: null,
+      resolved: false,
+    };
+  }
   const cancelledOnly = o.change?.kind === "cancelled";
   return {
     occurrenceId: o.id,
@@ -300,7 +322,8 @@ export function todayView(s: PilotState, c: Ctx, cal: CalendarSnapshot = NO_CALE
         week.includes(o.date) &&
         (o.change || o.pending) &&
         o.sourceId &&
-        o.resolution.choice !== "dismissed",
+        o.resolution.choice !== "dismissed" &&
+        !o.movedTo,
     )
     .sort((a, b) =>
       `${a.slot.date}${a.slot.time ?? ""}`.localeCompare(`${b.slot.date}${b.slot.time ?? ""}`),

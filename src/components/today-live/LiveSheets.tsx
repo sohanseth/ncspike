@@ -211,7 +211,9 @@ export function LiveCorrectionSheet({
     setValues(Object.fromEntries(view.fields.map((f) => [f.field, f.value ?? ""])));
     setScope(view.defaultScope);
     setError("");
-  }, [open, view]);
+    // Reset when the sheet opens or the occurrence changes, not when the page rebuilds the same view (it does every minute).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, view?.occurrenceId, view?.revision]);
   if (!view) return null;
   return (
     <Shell
@@ -344,7 +346,9 @@ export function ShareSheet({
   const [recipient, setRecipient] = useState("");
   useEffect(() => {
     if (open) setRecipient(lead?.draft.recipientLabel ?? "");
-  }, [open, lead]);
+    // Reset when the sheet opens or the occurrence changes, not when the page rebuilds the same view (it does every minute).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, lead?.occurrenceId, lead?.revision]);
   if (!lead) return null;
   const d = lead.draft;
   return (
@@ -415,7 +419,9 @@ export function CheckSheet({
     if (!open) return;
     setStatement("");
     setHelper(lead?.draft.recipientLabel ?? "");
-  }, [open, lead]);
+    // Reset when the sheet opens or the occurrence changes, not when the page rebuilds the same view (it does every minute).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, lead?.occurrenceId, lead?.revision]);
   const needsName = STATEMENTS.find((s) => s.value === statement)?.needsName ?? false;
   return (
     <Shell

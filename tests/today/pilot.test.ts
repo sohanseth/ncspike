@@ -589,3 +589,79 @@ describe("pilot: private details", () => {
     }
   });
 });
+
+describe("pilot: moving a weekly activity to another day (found by Lovable's scan, 29 Dec)", () => {
+  it("30. moved to a day it doesn't normally meet: shown on the new day, and the usual day says where it went", async () => {
+    const s = await notice73(); // Tuesday 12 Jan, confirmed date
+    const r = ok(
+      act(s, "correct", C(), {
+        correction: { field: "date", value: "2027-01-14", scope: "occurrence" },
+      }),
+    );
+    const days = weekView(r, C()).days;
+    const tue = days.find((d) => d.date === "2027-01-12")!.rows;
+    const thu = days.find((d) => d.date === "2027-01-14")!.rows;
+    expect(thu.map((x) => [x.occurrenceId, x.slot.time, x.changed])).toEqual([
+      ["example-maya-drama@2027-01-14", "15:15", true],
+    ]);
+    expect(tue.map((x) => [x.title, x.changed])).toEqual([
+      ["Maya · pickup moved to Thu 14 Jan", true],
+    ]);
+    expect(tue[0].revision).toBeGreaterThan(1); // never back to revision 1
+    expect(notificationsFor(r).map((n) => n.at)).toEqual(["2027-01-14T14:15"]);
+    expect(todayView(r, C()).lead?.occurrenceId).toBe("example-maya-drama@2027-01-14");
+  });
+
+  it("31. moved back again: the usual day shows the change, and nothing is left on the other day", async () => {
+    const s = await notice73();
+    const there = ok(
+      act(s, "correct", C(), {
+        correction: { field: "date", value: "2027-01-14", scope: "occurrence" },
+      }),
+    );
+    const back = ok(
+      act(
+        there,
+        "correct",
+        C(),
+        { correction: { field: "date", value: "2027-01-12", scope: "occurrence" } },
+        "example-maya-drama@2027-01-14",
+      ),
+    );
+    const days = weekView(back, C()).days;
+    expect(days.find((d) => d.date === "2027-01-14")!.rows).toEqual([]);
+    expect(
+      days.find((d) => d.date === "2027-01-12")!.rows.map((x) => [x.slot.time, x.title]),
+    ).toEqual([["15:15", "Maya · pickup"]]);
+  });
+
+  it("32. a date the reader only guessed (marked as a question) is a correction, not a move: nothing is left behind", async () => {
+    const wed = C("2027-01-13T08:20:00Z");
+    const s = (await add(start(), EXAMPLE_NOTICE, wed)).state;
+    const r = ok(
+      act(
+        s,
+        "correct",
+        wed,
+        { correction: { field: "date", value: "2027-01-12", scope: "occurrence" } },
+        "example-maya-drama@2027-01-13",
+      ),
+    );
+    expect(Object.keys(r.occurrences)).toEqual(["example-maya-drama@2027-01-12"]);
+  });
+
+  it("33. deleting the message after a move clears both days", async () => {
+    const s = await notice73();
+    const moved = ok(
+      act(s, "correct", C(), {
+        correction: { field: "date", value: "2027-01-14", scope: "occurrence" },
+      }),
+    );
+    const d = deleteSource(moved, moved.sources[0].id, C("2027-01-12T10:00:00Z")).state;
+    const days = weekView(d, C()).days;
+    expect(days.find((x) => x.date === "2027-01-14")!.rows).toEqual([]);
+    expect(
+      days.find((x) => x.date === "2027-01-12")!.rows.map((x) => [x.slot.time, x.changed]),
+    ).toEqual([["16:00", false]]);
+  });
+});

@@ -105,6 +105,9 @@ export interface PilotOccurrence {
     what: string;
     forRevision: number;
   } | null;
+  /** On a weekly thing's usual day, after the parent moved that session to another day: the occurrence it moved to.
+   *  The usual day then shows "moved to Thu 14 Jan" instead of its usual time. */
+  movedTo?: string | null;
 }
 export interface ReviewItem {
   id: string;
@@ -613,6 +616,7 @@ const firstUncertain = (o: PilotOccurrence) => Object.keys(o.uncertain)[0] as Fi
 export function actionsFor(o: PilotOccurrence): Allowed[] {
   const ok = (...kinds: ActionKind[]) => kinds.map((kind) => ({ kind, disabledReason: null }));
   if (o.pending) return ok("review_revision", "open_source");
+  if (o.movedTo) return ok("open_source");
   if (o.resolution.choice === "dismissed") return ok("undo", "open_source");
   if (o.resolution.choice === "self" || o.resolution.choice === "arranged")
     return ok("undo", "open_source", "correct");
@@ -676,6 +680,7 @@ export function followUpAt(o: PilotOccurrence, handedLocal: string): string | nu
 export function plannedFor(o: PilotOccurrence, s: PilotState, c: Ctx): PlannedReminder[] {
   if (
     !o.change ||
+    o.movedTo ||
     o.resolution.choice === "dismissed" ||
     o.resolution.choice === "not_needed" ||
     !o.slot.time
@@ -1002,6 +1007,7 @@ export function applyIntent(s: PilotState, intent: Intent, c: Ctx): Result {
         sourceId: p.sourceId,
         uncertain: p.uncertain,
         pending: null,
+        movedTo: null,
       };
       const t = after?.time ? clock12(after.time) : "cancelled";
       return done(
@@ -1047,9 +1053,44 @@ export function applyIntent(s: PilotState, intent: Intent, c: Ctx): Result {
       if (k.field === "date") {
         const id = o.seriesId ? `${o.seriesId}@${v}` : o.id.replace(/@\d{4}-\d{2}-\d{2}$/, `@${v}`);
         const there = s.occurrences[id];
-        if (id !== o.id && there && !pristine(there)) return refuse(s, "invalid", o);
+        const ownMarker = there?.movedTo === o.id; // moving back to where it came from
+        if (id !== o.id && there && !pristine(there) && !ownMarker) return refuse(s, "invalid", o);
         const rest = { ...s.occurrences };
-        delete rest[o.id]; // the old day goes back to what its series says
+        delete rest[o.id];
+        if (id !== o.id) {
+          // markers that pointed here now point to the new day; one on the new day itself goes
+          for (const [mid, m] of Object.entries(rest)) {
+            if (m.movedTo !== o.id) continue;
+            if (mid === id) delete rest[mid];
+            else rest[mid] = { ...m, movedTo: id };
+          }
+          // a confirmed session moved off its usual day leaves a marker there; a guessed date was only a misreading
+          const x = seriesOf(s, o.seriesId);
+          if (x && o.seriesId && x.weekdays.includes(weekdayOf(o.date)) && !o.uncertain.date) {
+            const base = occurrenceOf({ ...s, occurrences: {} }, o.seriesId, o.date);
+            rest[o.id] = {
+              ...base,
+              title: o.title,
+              rowTitle: o.rowTitle,
+              revision: o.revision + 1,
+              change: {
+                kind: "moved",
+                before: { date: o.date, time: base.slot.time },
+                after: { date: v, time: occ.slot.time },
+              },
+              sourceId: o.sourceId,
+              quote: o.quote,
+              reason: o.reason,
+              resolution: {
+                choice: "not_needed",
+                basis: "your_choice",
+                at: c.now,
+                forRevision: o.revision + 1,
+              },
+              movedTo: id,
+            };
+          }
+        }
         next = { ...s, occurrences: rest };
         occ = {
           ...occ,
@@ -1126,6 +1167,8 @@ export function deleteSource(
     if (occ.sourceId === sourceId) {
       if (occ.draft.state === "handed_to_share" || occ.draft.handedAt) shared = true;
       if (!occ.seriesId) continue; // a one-off from this message goes entirely
+      const sx = seriesOf(s, occ.seriesId);
+      if (!sx || !sx.weekdays.includes(weekdayOf(occ.date))) continue; // moved to a day it doesn't meet: goes too
       const base = occurrenceOf({ ...s, occurrences: {} }, occ.seriesId, occ.date);
       occ = { ...base, revision: occ.revision + 1, pending: occ.pending }; // back to the series, never to an old revision
     }
