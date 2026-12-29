@@ -5,15 +5,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { TodayPreview } from "@/components/today/TodayPreview";
-import { stateKeyOf, tabOf } from "@/lib/today/preview";
+import { handoffKeyOf } from "@/lib/today/handoff-preview";
+import { DEFAULT_STATE, stateKeyOf, tabOf } from "@/lib/today/preview";
 
 export const Route = createFileRoute("/preview/today")({
-  validateSearch: (search: Record<string, unknown>): { state?: string; tab?: string } => {
+  validateSearch: (search: Record<string, unknown>): { state?: string; tab?: string; handoff?: string } => {
     const state = search["state"];
     const tab = search["tab"];
+    const handoff = search["handoff"];
     return {
       ...(typeof state === "string" && state ? { state } : {}),
       ...(typeof tab === "string" && tab ? { tab } : {}),
+      ...(typeof handoff === "string" && handoff ? { handoff } : {}),
     };
   },
   head: () => ({
@@ -39,7 +42,19 @@ function PreviewToday() {
     <TodayPreview
       stateKey={stateKey}
       tab={tab}
-      onState={(state) => void navigate({ to: ".", search: (prev) => ({ ...(prev.tab ? { tab: prev.tab } : {}), ...(state === "urgent" ? {} : { state }) }) })}
+      handoffKey={handoffKeyOf(search.handoff)}
+      onState={(state) =>
+        void navigate({ to: ".", search: (prev) => ({ ...(prev.tab ? { tab: prev.tab } : {}), ...(prev.handoff ? { handoff: prev.handoff } : {}), ...(state === DEFAULT_STATE ? {} : { state }) }) })
+      }
+      onHandoff={(key, view) =>
+        void navigate({
+          to: ".",
+          search: (prev) => {
+            const state = view ?? prev.state;
+            return { ...(prev.tab ? { tab: prev.tab } : {}), ...(state && state !== DEFAULT_STATE ? { state } : {}), ...(key ? { handoff: key } : {}) };
+          },
+        })
+      }
       onReset={() => {
         void navigate({ to: ".", search: {} });
         toast("Preview reset.");

@@ -13,7 +13,7 @@ import { btnPrimary, btnSecondary, btnText, label } from "./DecisionCard";
 type Zone = { timeZone: string; today: string };
 // max-h follows the visible height (dvh), so the sheet stays inside what is left above an open keyboard.
 const panel =
-  "max-h-[90dvh] gap-0 motion-reduce:animate-none! overflow-y-auto overscroll-contain border-line bg-canvas p-5 text-ink max-md:bottom-0 max-md:top-auto max-md:max-w-none max-md:translate-y-0 max-md:rounded-t-2xl md:max-w-[560px] md:rounded-2xl lg:left-auto lg:right-0 lg:top-0 lg:h-dvh lg:max-h-none lg:max-w-[420px] lg:translate-x-0 lg:translate-y-0 lg:rounded-none";
+  "max-h-[90dvh] gap-0 motion-reduce:animate-none! overflow-y-auto overflow-x-hidden overscroll-contain border-line bg-canvas p-5 text-ink max-md:bottom-0 max-md:top-auto max-md:max-w-none max-md:translate-y-0 max-md:rounded-t-2xl md:max-w-[560px] md:rounded-2xl lg:left-auto lg:right-0 lg:top-0 lg:h-dvh lg:max-h-none lg:max-w-[420px] lg:translate-x-0 lg:translate-y-0 lg:rounded-none";
 export const sheetInput =
   "min-h-11 w-full scroll-my-24 rounded-lg border border-line bg-canvas px-3 text-base text-ink focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-action aria-invalid:border-uncertain";
 const quoteBox = "rounded-xl border border-line bg-action-surface px-3 py-3 text-base leading-6 [overflow-wrap:anywhere]";

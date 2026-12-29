@@ -93,3 +93,9 @@
 - [x] Checked at 320, 390, 768, 1440, enlarged text, long names, reduced motion, two urgent, open keyboard
 - [x] Review, parity list and field requests in `docs/33-onboarding-accessibility-review.md`
 - [ ] Waits on Claude Code (08): parity changes in `/today`, the requested fields, `edit_draft` removed from the fixture
+
+## 15 — Verified coordination states (preview only)
+- [x] Handoff v1.0 switch on `/preview/today`, off by default; panel, check-before-sending sheet, recipient view, Week line and Activity group
+- [x] Rule tests against the 14 prototype and a browser check at 320, 390, 768, 1440 and 200% text
+- [x] Checklist, contract gaps and native parity notes in `docs/36-coordination-states-preview.md`
+- [ ] Waits on 21 (review) and the week-four decision: the ten contract gaps for Claude Code

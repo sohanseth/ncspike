@@ -32,6 +32,8 @@ import {
   type PreviewTab,
 } from "@/lib/today/preview";
 import { AgendaList, DecisionCard, NextUrgentRow, PersonChip, UncertainChip, btnPrimary, btnSecondary, btnText, headline, label } from "./DecisionCard";
+import { DEFAULT_RECIPIENT, HANDOFF_KEYS, HANDOFF_STEPS, handoffActivity, handoffFor, handoffStatus, handoffWeekLine, nextHandoffStep, type HandoffAction } from "@/lib/today/handoff-preview";
+import { AskSheet, HandoffEntries, HandoffPanel, RecipientSheet } from "./HandoffPreview";
 import { AddMessageSheet, CorrectionSheet, DraftSheet, ManualAlternative, SourceSheet, SourcesSheet } from "./TodaySheets";
 
 const NOTHING_SAVED = "Preview: nothing saved.";
@@ -55,8 +57,8 @@ const TABS = [
   { tab: "activity", name: "Activity", Icon: History },
 ] as const;
 
-export function previewSearch(state: string, tab: PreviewTab): { state?: string; tab?: string } {
-  return { ...(state === DEFAULT_STATE ? {} : { state }), ...(tab === "today" ? {} : { tab }) };
+export function previewSearch(state: string, tab: PreviewTab, handoff: string | null = null): { state?: string; tab?: string; handoff?: string } {
+  return { ...(state === DEFAULT_STATE ? {} : { state }), ...(tab === "today" ? {} : { tab }), ...(handoff ? { handoff } : {}) };
 }
 
 function ActivityList({ entries, view, onSource }: { entries: ActivityEntry[]; view: TodayView; onSource: (s: SourceRef) => void }) {
@@ -86,11 +88,17 @@ function ActivityList({ entries, view, onSource }: { entries: ActivityEntry[]; v
 export function TodayPreview({
   stateKey,
   tab,
+  handoffKey = null,
   onState,
+  onHandoff,
   onReset,
 }: {
   stateKey: string;
   tab: PreviewTab;
+  /** The v1.0 handoff prototype: null is off, otherwise the step being shown. Preview only. */
+  handoffKey?: string | null;
+  /** Switches the prototype or moves it to a step. With `view`, the made-up day changes to the one that step is drawn on. */
+  onHandoff?: (key: string | null, view?: string) => void;
   onState: (state: string) => void;
   onReset: () => void;
 }) {
@@ -103,6 +111,11 @@ export function TodayPreview({
   const overlay = overlayOf(stateKey);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
+  const [who, setWho] = useState<string>(DEFAULT_RECIPIENT);
+  const [previous, setPrevious] = useState<string | null>(null);
+  const [ask, setAsk] = useState<{ mode: "ask" | "tell"; fixedWho: string | null; exclude: string | null; previous?: boolean } | null>(null);
+  const [recipientOpen, setRecipientOpen] = useState(false);
+  const focusHandoff = useRef(false);
 
   useEffect(() => {
     setFocusId(null);
@@ -111,6 +124,19 @@ export function TodayPreview({
     setHandled([]);
     setSaid("");
   }, [stateKey]);
+  useEffect(() => {
+    setAsk(null);
+    setRecipientOpen(false);
+    if (handoffKey === null || handoffKey === "ready") {
+      setWho(DEFAULT_RECIPIENT);
+      setPrevious(null);
+    }
+    if (focusHandoff.current) {
+      // The button that was pressed may be gone: put focus on the request's new status.
+      focusHandoff.current = false;
+      document.getElementById("handoff-heading")?.focus();
+    }
+  }, [handoffKey]);
   useEffect(() => {
     // After a row is added or skipped its buttons are gone: put focus on the list's heading, or the page if it emptied.
     if (handled.length > 0) (document.getElementById("review-heading") ?? document.getElementById("today-main"))?.focus();
@@ -142,6 +168,38 @@ export function TodayPreview({
         : `${readNote ? `${readNote.headline}. ` : ""}${
             copy ? `${copy.headline}.${lead?.actions.some((a) => a.kind === "undo") ? " Undo available." : ""}` : (notice?.headline ?? "")
           }${others.length > 0 ? ` ${others.length} more ${others.length === 1 ? "thing needs" : "things need"} you today.` : ""}`;
+
+  const handoff = overlay === null && !focused ? handoffFor(view, handoffKey, who) : null;
+  const handoffLine = handoff ? handoffWeekLine(handoff, view) : null;
+  const handoffEntries = handoff ? handoffActivity(handoff, view) : [];
+  const goHandoff = (next: string | null) => {
+    if (!next) return void toast(NOTHING_SAVED);
+    focusHandoff.current = true;
+    if (next === handoffKey) document.getElementById("handoff-heading")?.focus();
+    onHandoff?.(next);
+  };
+  function handoffAct(a: HandoffAction) {
+    const r = handoff?.request ?? null;
+    if (a.kind === "ask") return setAsk({ mode: "ask", fixedWho: r?.state === "outdated" ? r.who : null, exclude: null });
+    if (a.kind === "reassign") return setAsk({ mode: "ask", fixedWho: null, exclude: r?.who ?? null });
+    if (a.kind === "tell") return setAsk({ mode: "tell", fixedWho: r?.who ?? null, exclude: null });
+    goHandoff(nextHandoffStep(a.kind, r));
+  }
+  function sendHandoff(to: string) {
+    const r = handoff?.request ?? null;
+    const sheet = ask;
+    setAsk(null);
+    if (!sheet) return;
+    if (sheet.previous) {
+      setPrevious(null);
+      return void toast(`Simulation: ${to} would get your message. Nothing was sent.`);
+    }
+    if (sheet.mode === "tell") return goHandoff(nextHandoffStep("tell", r));
+    if (sheet.exclude && r?.reachedInbox) setPrevious(sheet.exclude);
+    setWho(to);
+    toast(`Simulation: nothing was sent to ${to}.`);
+    goHandoff(nextHandoffStep("ask", r));
+  }
 
   function act(action: Action) {
     if (!lead) return;
@@ -181,6 +239,7 @@ export function TodayPreview({
                 {view.dayState === "unknown" ? " · last known" : ""}
               </h3>
               <AgendaList rows={b.rows} />
+              {b.date === view.today && handoffLine ? <p className="py-2 text-sm text-ink-muted [overflow-wrap:anywhere]">{handoffLine} <span className="text-stale">Simulated.</span></p> : null}
               {b.offs.map((o) => (
                 <p key={o.title} className="py-2 text-base">
                   {o.title}
@@ -221,7 +280,7 @@ export function TodayPreview({
           <Link
             key={t}
             to="/preview/today"
-            search={previewSearch(stateKey, t)}
+            search={previewSearch(stateKey, t, handoffKey)}
             aria-current={tab === t ? "page" : undefined}
             className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-action md:flex-none ${tab === t ? "text-action" : "text-ink-muted hover:text-ink"}`}
           >
@@ -259,10 +318,41 @@ export function TodayPreview({
                   </SelectGroup>
                 </SelectContent>
               </Select>
+              {onHandoff ? (
+                <label className="flex min-h-11 items-center gap-2 px-1 text-sm text-stale">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={handoffKey !== null}
+                    onChange={(e) => onHandoff(e.target.checked ? "ready" : null, e.target.checked ? HANDOFF_STEPS["ready"]?.view : undefined)}
+                    aria-label="Handoff prototype, version 1.0"
+                    className="size-5 shrink-0 accent-action focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-action"
+                  />
+                  Handoff v1.0
+                </label>
+              ) : null}
+              {onHandoff && handoffKey !== null ? (
+                <Select value={handoffKey} onValueChange={(k) => onHandoff(k, HANDOFF_STEPS[k]?.view)}>
+                  <SelectTrigger aria-label="Handoff step" className="h-11 w-[13.5rem] max-w-full border-line bg-canvas text-ink">
+                    <SelectValue>{HANDOFF_STEPS[handoffKey]?.label ?? handoffKey}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="border-line bg-canvas text-ink">
+                    <SelectGroup>
+                      <SelectLabel>Made-up replies, not in the contract</SelectLabel>
+                      {HANDOFF_KEYS.map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {HANDOFF_STEPS[k]?.label ?? k}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              ) : null}
               <button type="button" className={btnText} onClick={onReset}>
                 Reset
               </button>
             </div>
+            {handoffKey !== null && !handoff ? <p className="w-full text-sm text-stale">Handoff is on, but this day has no changed pickup to ask anyone about, so it adds nothing.</p> : null}
           </div>
         </aside>
 
@@ -280,6 +370,9 @@ export function TodayPreview({
           </p>
           <p className="sr-only" role="status">
             {said}
+          </p>
+          <p className="sr-only" aria-live="polite">
+            {tab === "today" && handoff?.request ? `Handoff: ${handoffStatus(handoff, view).label}.` : ""}
           </p>
 
           {overlay === "offline" ? (
@@ -398,6 +491,16 @@ export function TodayPreview({
                     </div>
                   </section>
                 ) : null}
+                {handoff ? (
+                  <HandoffPanel
+                    handoff={handoff}
+                    zone={view}
+                    previous={previous}
+                    onAction={handoffAct}
+                    onRecipientView={() => setRecipientOpen(true)}
+                    onTellPrevious={() => setAsk({ mode: "tell", fixedWho: previous, exclude: null, previous: true })}
+                  />
+                ) : null}
                 {others.length > 0 ? (
                   <section aria-label={`Also needs you today (${others.length})`} className="space-y-3">
                     {others.map((o) => (
@@ -513,9 +616,18 @@ export function TodayPreview({
           ) : (
             <section className="max-w-[640px]">
               <h1 className={`mb-2 ${headline}`}>Activity</h1>
+              {handoff?.request && handoffEntries.length > 0 ? (
+                <section aria-labelledby="handoff-activity" className="mb-4">
+                  <h2 id="handoff-activity" className={label}>
+                    Request to {handoff.request.who} · simulated
+                  </h2>
+                  <HandoffEntries entries={handoffEntries} who={handoff.request.who} zone={view} />
+                  {activity.length > 0 ? <h2 className={`${label} mt-4`}>Everything else today</h2> : null}
+                </section>
+              ) : null}
               {activity.length > 0 ? (
                 <ActivityList entries={activity} view={view} onSource={setSource} />
-              ) : (
+              ) : handoffEntries.length > 0 ? null : (
                 <p className="text-base text-ink-muted">Nothing has happened yet. Things you add or decide will appear here.</p>
               )}
             </section>
@@ -568,6 +680,12 @@ export function TodayPreview({
           toast(NOTHING_SAVED);
         }}
       />
+      {handoff ? (
+        <>
+          <AskSheet open={ask !== null} mode={ask?.mode ?? "ask"} handoff={handoff} zone={view} fixedWho={ask?.fixedWho ?? null} exclude={ask?.exclude ?? null} onClose={() => setAsk(null)} onSend={sendHandoff} />
+          <RecipientSheet open={recipientOpen} handoff={handoff} zone={view} onClose={() => setRecipientOpen(false)} />
+        </>
+      ) : null}
       {lead ? <DraftSheet lead={lead} open={sheet === "draft"} onClose={() => setSheet(null)} onAction={act} /> : null}
     </div>
   );
