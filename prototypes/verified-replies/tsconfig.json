@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["./**/*.ts", "../../tests/prototypes/verified-replies/**/*.ts"],
+  "compilerOptions": {
+    "types": [],
+    "lib": ["ES2022", "DOM"],
+    "paths": {}
+  }
+}
